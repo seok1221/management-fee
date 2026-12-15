@@ -1,0 +1,1316 @@
+<title>관리수수료 계산</title><meta name="robots" content="noindex,nofollow"><style id="app-css">/* 관리수수료 — 맨 위 핵심 숫자 4개와 그래프, 그 아래 월별 기록 → 앞으로 예상 → 기준(접힘). 정산표처럼 숫자가 주인공 */
+:root {
+  --bg: #f3f5f4; --card: #ffffff; --line: #dfe5e2; --line2: #eef2f0; --ink: #15201b; --sub: #5d6a65; --faint: #8c9893;
+  --accent: #0e6b5f; --accent-ink: #ffffff; --accent-soft: #e2f1ed;
+  --up: #c4283c; --down: #1d5cc4; --warn-bg: #fbf1d8; --warn: #765000; --ok-bg: #e3f2e9; --ok: #1a693d; --zebra: #f7f9f8;
+  --shadow: rgba(10, 30, 25, .12);
+  --font: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101614; --card: #18201d; --line: #2a3430; --line2: #212a27; --ink: #e5ece9; --sub: #9aa6a1; --faint: #74817c;
+    --accent: #4fb8a9; --accent-ink: #0c1412; --accent-soft: #1b3230;
+    --up: #ff7385; --down: #7aabff; --warn-bg: #352b16; --warn: #f0c46a; --ok-bg: #17301f; --ok: #7bd49e; --zebra: #1c2421;
+    --shadow: rgba(0, 0, 0, .45); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101614; --card: #18201d; --line: #2a3430; --line2: #212a27; --ink: #e5ece9; --sub: #9aa6a1; --faint: #74817c;
+  --accent: #4fb8a9; --accent-ink: #0c1412; --accent-soft: #1b3230;
+  --up: #ff7385; --down: #7aabff; --warn-bg: #352b16; --warn: #f0c46a; --ok-bg: #17301f; --ok: #7bd49e; --zebra: #1c2421;
+  --shadow: rgba(0, 0, 0, .45); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font); }
+main { max-width: 1120px; margin: 0 auto; padding-block: 24px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; }
+header { display: grid; gap: 2px; }
+.titlerow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+h1 { font-size: 26px; margin: 0; letter-spacing: -0.02em; }
+h2 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+h2 small, h3 small { font-size: 13px; font-weight: 400; color: var(--sub); margin-left: 6px; }
+h3 { font-size: 15px; margin: 0; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pill { font-size: 12px; border-radius: 999px; padding: 2px 10px; background: var(--zebra); color: var(--sub); border: 1px solid var(--line); white-space: nowrap; }
+.pill.edit { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+.lead { margin: 0; color: var(--sub); font-size: 14px; }
+.block { display: grid; gap: 12px; min-width: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
+.card > *, .stack > * { min-width: 0; }
+.stack { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.hint { color: var(--sub); font-size: 13px; margin: 0; }
+.g { color: var(--faint); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.grow { flex: 1; }
+
+/* 핵심 숫자 */
+.tiles { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 12px; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .tiles { grid-template-columns: 1fr; } }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.tile.main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tile .k { font-size: 13px; color: var(--sub); }
+.tile.main .k, .tile.main .s, .tile.main .s * { color: var(--accent-ink); opacity: .92; }
+.tile .v { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
+.tile.main .v { font-size: 30px; }
+.tile .u { font-size: 15px; font-weight: 600; margin-left: 2px; }
+.tile .s { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.tile .s .sub { color: inherit; opacity: .85; }
+
+/* 그래프 */
+.chart { margin: 0; }
+.chart figcaption { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 15px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--line2); stroke-width: 1; }
+.chart .axis { fill: var(--faint); font-size: 12px; font-family: var(--font); }
+.chart .bar { fill: var(--accent); }
+.chart .bar.f { fill: var(--accent); opacity: .32; }
+.chart .bar.hot { opacity: 1; fill: var(--ink); }
+.chart .divider { stroke: var(--faint); stroke-dasharray: 3 3; }
+.chart .lbl { fill: var(--sub); font-size: 12px; font-family: var(--font); }
+.legend { display: inline-flex; gap: 14px; font-size: 12px; color: var(--sub); flex-wrap: wrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); margin-right: 5px; vertical-align: -1px; }
+.sw.f { opacity: .32; }
+
+/* 버튼 · 입력 */
+button, .filebtn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible, .filebtn:focus-within, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+button.danger { color: var(--up); }
+button.small { padding: 4px 12px; font-size: 13px; }
+button:disabled { opacity: .55; cursor: default; }
+.filebtn { position: relative; display: inline-block; border-color: var(--accent); color: var(--accent); font-weight: 600; padding: 6px 14px; }
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+input, select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); max-width: 100%; }
+select:disabled { opacity: 1; border-color: transparent; background: var(--zebra); }
+input[type=number] { width: 6.5em; }
+input.money { width: 11em; text-align: right; font-variant-numeric: tabular-nums; }
+input::placeholder { color: var(--faint); }
+td input.money { width: 9.5em; padding: 5px 8px; }
+td input.txt { width: 100%; min-width: 9em; padding: 5px 8px; }
+td input.yr { width: 5.5em; min-width: 0; }
+
+/* 탭 */
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 4px 14px; color: var(--sub); white-space: nowrap; font-size: 14px; }
+.tabs button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
+
+/* 표 */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line2); text-align: right; white-space: nowrap; }
+th { color: var(--sub); font-weight: 600; font-size: 13px; background: var(--zebra); }
+td.l, th.l { text-align: left; }
+.tot { font-weight: 800; }
+th.tot { font-weight: 700; color: var(--ink); }
+tbody tr:last-child td { border-bottom: 0; }
+tfoot td { font-weight: 700; background: var(--zebra); border-top: 1px solid var(--line); border-bottom: 0; }
+tr.now td { background: var(--accent-soft); }
+td .badge { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: var(--accent); color: var(--accent-ink); margin-left: 6px; vertical-align: 1px; }
+td.changed { box-shadow: inset 0 0 0 2px var(--warn-bg); background: var(--warn-bg); }
+td.memo { white-space: normal; min-width: 8em; }
+.up { color: var(--up); } .down { color: var(--down); } .zero { color: var(--faint); }
+.empty { color: var(--sub); padding: 20px; text-align: center; }
+.bar-in { display: inline-block; height: 8px; width: calc(var(--w) * 0.9); max-width: 60px; background: var(--accent); opacity: .55; border-radius: 4px; margin-right: 8px; vertical-align: 0; }
+
+/* 앞으로 예상 */
+.basepick { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--sub); }
+.how { margin: 0; padding: 14px 16px 14px 36px; background: var(--zebra); border-radius: 10px; display: grid; gap: 6px; font-size: 14px; color: var(--ink); }
+.how b { font-variant-numeric: tabular-nums; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.cols > .stack:last-child { order: -1; }
+.cols > .stack:first-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px 18px; align-items: start; }
+.cols > .stack:first-child > h3:nth-of-type(2) { grid-column: 2; grid-row: 1; }
+.cols > .stack:first-child > #seasonTable { grid-column: 2; grid-row: 2; }
+@media (max-width: 900px) { .cols > .stack:first-child { grid-template-columns: minmax(0, 1fr); } .cols > .stack:first-child > h3:nth-of-type(2), .cols > .stack:first-child > #seasonTable { grid-column: auto; grid-row: auto; } }
+#fcTable small, #seasonTable small { font-size: 11px; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+.cols > .stack > button { justify-self: start; }
+
+/* 기준 (접힘) */
+details.card { gap: 0; }
+details.card[open] { gap: 14px; }
+summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; list-style-position: inside; }
+.setgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .setgrid { grid-template-columns: 1fr; } }
+.field { display: grid; gap: 4px; align-content: start; }
+.field > .k { font-weight: 600; font-size: 14px; }
+.field .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.field small { color: var(--sub); font-size: 12px; }
+.unit { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.msg { border-radius: 8px; padding: 10px 12px; font-size: 14px; background: var(--zebra); }
+.msg.warn { background: var(--warn-bg); color: var(--warn); }
+.msg.ok { background: var(--ok-bg); color: var(--ok); }
+.msg.err { background: var(--warn-bg); color: var(--up); }
+.tip { position: fixed; z-index: 10; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px var(--shadow); font-variant-numeric: tabular-nums; max-width: 260px; }
+.tip b { display: block; margin-bottom: 2px; }
+.savebar { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  background: var(--ink); color: var(--bg); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 20px var(--shadow); }
+.savebar span { flex: 1; min-width: 12em; font-size: 14px; }
+.savebar button { border-color: transparent; }
+.savebar button.ghost { background: transparent; color: var(--bg); border-color: var(--faint); }
+footer { color: var(--faint); font-size: 12px; text-align: center; }
+#grid td input.money { width: 7.8em; }
+#grid td input.money.sm { width: 6.5em; }
+#yearTable th, #yearTable td, #fcTable th, #fcTable td { padding: 8px 9px; }
+#grid td input.txt { min-width: 6em; }
+#grid th, #grid td { padding: 8px 9px; }
+td .badge.gone { background: var(--faint); }
+tr.gone td { color: var(--faint); }
+#totals table td:first-child { white-space: normal; }
+#totals input.money { width: 11em; }
+.tablewrap + .tablewrap { margin-top: 0; }
+/* 보고 요약 */
+.report { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 14px; }
+.report.shot { border-radius: 0; border: 0; }
+.rhead { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.rhead b { font-size: 19px; letter-spacing: -0.01em; }
+.report .tile { background: var(--zebra); border-color: transparent; }
+.report .tile.main { background: var(--accent); }
+.rgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .rgrid { grid-template-columns: 1fr; } }
+.report.shot .rgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rbox { border: 1px solid var(--line2); border-radius: 12px; padding: 12px 14px; display: grid; gap: 7px; align-content: start; min-width: 0; }
+.rbox h3 { font-size: 14px; margin-bottom: 2px; }
+.hb { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hb .n { color: var(--sub); }
+.hb .track { height: 10px; background: var(--line2); border-radius: 5px; overflow: hidden; }
+.hb .track i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.hb .track i.up { background: var(--up); } .hb .track i.down { background: var(--down); }
+.hb.f .track i { opacity: .35; }
+.hb .t { white-space: nowrap; font-weight: 700; text-align: right; }
+.hb .t small { font-weight: 400; color: var(--sub); font-size: 12px; }
+.hb .t.up, .hb .t.down { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style><div id="app"></div><script type="application/json" id="gh-config">{"owner":"seok1221","repo":"management-fee","branch":"main","path":"data.json"}</script><script type="application/json" id="fee-data">{"current": {"month": "2026-12", "cohorts": {"2023-11": {"tv": 1544060, "extra": 0, "memo": "", "internet": null}, "2023-12": {"tv": 1831983, "extra": 0, "memo": "", "internet": null}, "2024-01": {"tv": 2133241, "extra": 0, "memo": "", "internet": null}, "2024-02": {"tv": 2519524, "extra": 0, "memo": "", "internet": null}, "2024-03": {"tv": 2056547, "extra": 0, "memo": "", "internet": null}, "2024-04": {"tv": 1697689, "extra": 0, "memo": "", "internet": null}, "2024-05": {"tv": 1583743, "extra": 0, "memo": "", "internet": null}, "2024-06": {"tv": 1648115, "extra": 0, "memo": "", "internet": null}, "2024-07": {"tv": 2592722, "extra": 0, "memo": "", "internet": null}, "2024-08": {"tv": 2274582, "extra": 2807792, "memo": "목달 이관금액 포함 (24.8.30 개통 기타 접점)", "internet": null}, "2024-09": {"tv": 2261307, "extra": 0, "memo": "", "internet": null}, "2024-10": {"tv": 3864560, "extra": 0, "memo": "", "internet": null}, "2024-11": {"tv": 1977617, "extra": 0, "memo": "", "internet": null}, "2024-12": {"tv": 2407236, "extra": 0, "memo": "", "internet": null}, "2025-01": {"tv": 1902456, "extra": 0, "memo": "", "internet": null}, "2025-02": {"tv": 2259283, "extra": 0, "memo": "", "internet": null}, "2025-03": {"tv": 2309422, "extra": 0, "memo": "", "internet": null}, "2025-04": {"tv": 2031936, "extra": 0, "memo": "", "internet": null}, "2025-05": {"tv": 3062566, "extra": 0, "memo": "", "internet": null}, "2025-06": {"tv": 2746245, "extra": 0, "memo": "", "internet": null}, "2025-07": {"tv": 2462365, "extra": 0, "memo": "", "internet": null}, "2025-08": {"tv": 2262101, "extra": 0, "memo": "", "internet": null}, "2025-09": {"tv": 2371075, "extra": 0, "memo": "", "internet": null}, "2025-10": {"tv": 1741414, "extra": 0, "memo": "", "internet": null}, "2025-11": {"tv": 1959060, "extra": 0, "memo": "", "internet": null}, "2025-12": {"tv": 2454491, "extra": 0, "memo": "", "internet": null}, "2026-01": {"tv": 4600102, "extra": 0, "memo": "", "internet": null}, "2026-02": {"tv": 1930444, "extra": 0, "memo": "", "internet": null}, "2026-03": {"tv": 2079336, "extra": 0, "memo": "", "internet": null}, "2026-04": {"tv": 2467106, "extra": 0, "memo": "", "internet": null}, "2026-05": {"tv": 2072581, "extra": 0, "memo": "", "internet": null}, "2026-06": {"tv": 2403399, "extra": 0, "memo": "", "internet": null}, "2026-07": {"tv": 2582499, "extra": 0, "memo": "", "internet": null}, "2026-08": {"tv": 3587614, "extra": 0, "memo": "", "internet": null}, "2026-09": {"tv": 1384189, "extra": 0, "memo": "", "internet": null}, "2026-10": {"tv": 771624, "extra": 0, "memo": "", "internet": null}}, "internetTotal": 205194620}, "history": [], "settings": {"term": 36, "others": [{"year": "2023", "name": "SOIP", "amount": 42690}, {"year": "2023", "name": "PSTN", "amount": 660}, {"year": "2024", "name": "기타", "amount": 24900}, {"year": "2024", "name": "추가1", "amount": 933850}, {"year": "2024", "name": "추가2", "amount": 323990}]}, "savedAt": "2026-12-03T06:00:00.000Z"}</script><script id="fee-calc">'use strict';
+// 관리수수료 계산 v5 (사용자 설명 2026-12-03)
+// - 매월 초에 개통 달별 관리수수료를 손으로 새로 적어요. 쓰던 고객이 해지하거나 요금이 미납되면 금액이 달라져요
+// - 증감율 = 이번 입력 ↔ 지난 입력 (합계 · 개통 달별 · 같은 개통 달끼리만). 첫 입력은 다음 입력부터 비교
+// - 앞으로 예상(대충): 이번 입력 금액에서 가장 오래된 개통 달부터 매달 하나씩 빠지고(N개월, 기본 36),
+//   매달 새 개통분이 더해져요. 새 개통 금액은 그동안의 같은 달 개통분 평균(달별 비중) 등으로 어림해요
+// - 인터넷: 개통 달마다 직접 적거나, 비워 두면 인터넷 총액을 TV 비중대로 나눈 값
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FeeCalc = factory();
+}(typeof self !== 'undefined' ? self : this, function () {
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const idx = (k) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7)) - 1;
+  const key = (i) => Math.floor(i / 12) + '-' + String((i % 12) + 1).padStart(2, '0');
+  const addMonths = (k, n) => key(idx(k) + n);
+  const monthLabel = (k) => k.slice(2, 4) + '년 ' + Number(k.slice(5, 7)) + '월';
+  const rate = (prev, curr) => (prev ? (curr - prev) / Math.abs(prev) : null);
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+
+  function value(v) {
+    if (v && typeof v === 'object' && !(v instanceof Date)) {
+      if ('result' in v) return value(v.result);
+      if (Array.isArray(v.richText)) return v.richText.map((r) => r.text).join('');
+      if ('text' in v) return value(v.text);
+      return null;
+    }
+    return v;
+  }
+  const text = (v) => { v = value(v); return v === null || v === undefined ? '' : String(v).trim(); };
+  function amount(v) {
+    v = value(v);
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    const s = text(v).replace(/[,\s원]/g, '');
+    return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : 0;
+  }
+
+  // ───── 자료 모양 (v5) ─────
+  // data = { current: 입력, history: [지난 입력…(오래된 것부터)], settings: { term, others } }
+  // 입력 = { month: 'YYYY-MM'(입력한 달), cohorts: { '개통 YYYY-MM': { tv, extra, internet(null=배분), memo } }, internetTotal }
+  // 매월 초에 개통 달별 금액을 새로 적어요 (해지 · 미납으로 매달 달라짐) → 지난 입력과 개통 달별 · 합계로 비교해요.
+
+  // 한 번의 입력을 개통 달별 줄로 (인터넷 칸이 비면 인터넷 총액을 TV 비중대로 나눠요)
+  function snapshot(inp) {
+    const out = { month: inp && inp.month, rows: [], byMonth: {}, total: 0, tv: 0, extra: 0, internet: 0, entered: 0, alloc: 0, internetTotal: Number(inp && inp.internetTotal) || 0 };
+    const c = (inp && inp.cohorts) || {};
+    const keys = Object.keys(c).filter((k) => MONTH_RE.test(k)).sort();
+    if (!keys.length) return out;
+    const tvOf = (k) => (Number(c[k].tv) || 0) + (Number(c[k].extra) || 0);
+    let shareBase = 0;
+    for (const k of keys) if (num(c[k].internet) === null) shareBase += tvOf(k);
+    const internetTotal = Number(inp.internetTotal) || 0;
+    for (const k of keys) {
+      const d = c[k], tv = Number(d.tv) || 0, extra = Number(d.extra) || 0;
+      const manual = num(d.internet);
+      const alloc = manual === null && shareBase ? internetTotal * tvOf(k) / shareBase : 0;
+      const internet = manual !== null ? manual : alloc;
+      // entered = 손으로 적은 금액(TV + 이관 + 직접 적은 인터넷). 개통 달별 비교는 이 금액으로 해요 (배분한 인터넷은 총액끼리 비교)
+      const r = { month: k, tv, extra, internet, internetManual: manual !== null, internetAlloc: alloc, total: tv + extra + internet,
+        entered: tv + extra + (manual || 0), memo: d.memo || '' };
+      out.rows.push(r); out.byMonth[k] = r;
+      out.total += r.total; out.tv += tv; out.extra += extra; out.internet += internet; out.entered += r.entered; out.alloc += alloc;
+    }
+    out.first = keys[0]; out.last = keys[keys.length - 1];
+    return out;
+  }
+
+  function compute(data) {
+    const s = data.settings || {};
+    const term = Math.max(1, Math.min(240, Math.round(s.term) || 36));
+    const cur = snapshot(data.current);
+    const hist = (data.history || []).map(snapshot);
+    const prev = hist.length ? hist[hist.length - 1] : null;
+    const out = { term, cur, prev, rows: [], forecast: [], years: [], inputs: [] };
+
+    // 입력 기록: 입력한 달마다 합계와 바로 앞 입력 대비
+    const all = hist.concat([cur]);
+    all.forEach((x, i) => {
+      const p = i ? all[i - 1] : null;
+      out.inputs.push({ month: x.month, total: x.total, count: x.rows.length, prevMonth: p ? p.month : null,
+        diff: p ? x.total - p.total : null, rate: p ? rate(p.total, x.total) : null });
+    });
+
+    // 개통 달별 비교 (이번 입력 ∪ 지난 입력)
+    const months = new Set(cur.rows.map((r) => r.month));
+    if (prev) prev.rows.forEach((r) => months.add(r.month));
+    const lag = cur.last && cur.month ? Math.max(0, idx(cur.month) - idx(cur.last)) : 0;
+    let same = { prev: 0, cur: 0, n: 0, up: 0, down: 0 }, gone = { total: 0, list: [] }, added = { total: 0, list: [] };
+    for (const k of [...months].sort()) {
+      const a = cur.byMonth[k] || null, b = prev ? prev.byMonth[k] || null : null;
+      const val = a ? a.entered : 0, before = b ? b.entered : null;
+      // 빠지는 때: 이번 입력에서 가장 최근 개통 달 기준으로 N개월 = 가장 오래된 개통 달부터 매달 하나씩 빠짐
+      const step = a && cur.last ? Math.max(1, idx(k) + term - idx(cur.last)) : null;
+      const row = Object.assign({ month: k, tv: 0, extra: 0, internet: 0, total: 0, memo: '' }, a || {}, {
+        present: !!a, val, before, diff: prev ? val - (before || 0) : null,
+        rate: prev && b && a ? rate(before, val) : null,
+        status: !prev ? '' : a && b ? '' : a ? 'new' : 'gone',
+        share: a && cur.total ? a.total / cur.total : 0, step,
+        expires: step !== null && cur.month ? addMonths(cur.month, step) : null,
+      });
+      out.rows.push(row);
+      if (prev && a && b) { same.prev += before; same.cur += val; same.n++; if (val > before) same.up++; else if (val < before) same.down++; }
+      else if (prev && b) { gone.total += before; gone.list.push(k); }
+      else if (prev && a) { added.total += val; added.list.push(k); }
+    }
+    Object.assign(out, { lag, same: Object.assign(same, { diff: same.cur - same.prev, rate: rate(same.prev, same.cur) }), gone, added,
+      diff: prev ? cur.total - prev.total : null, rate: prev ? rate(prev.total, cur.total) : null,
+      allocDiff: prev ? cur.alloc - prev.alloc : null, allocRate: prev ? rate(prev.alloc, cur.alloc) : null });
+
+    // 개통 달(1~12월)별 비중: 이번 입력에서 같은 달 개통분 평균 → 새 개통 금액을 어림할 때 써요
+    const active = out.rows.filter((r) => r.present);
+    const byMo = {};
+    for (const r of active) { const mo = Number(r.month.slice(5)); (byMo[mo] = byMo[mo] || []).push(r); }
+    const season = [];
+    for (let mo = 1; mo <= 12; mo++) {
+      const list = byMo[mo] || [];
+      season.push({ mo, list: list.map((r) => ({ month: r.month, total: r.total })), avg: list.length ? list.reduce((x, r) => x + r.total, 0) / list.length : null });
+    }
+    const avgOf = (arr) => (arr.length ? arr.reduce((x, r) => x + r.total, 0) / arr.length : 0);
+    const avg12 = avgOf(active.slice(-12)), avg3 = avg12 && avgOf(active.slice(-3)), avgAll = avgOf(active);
+    const sAvgSum = season.reduce((x, m) => x + (m.avg === null ? avgAll : m.avg), 0);
+    for (const m of season) m.share = sAvgSum ? (m.avg === null ? avgAll : m.avg) / sAvgSum : 0;
+    const newBase = ['season', 'avg12', 'avg3', 'none'].includes(s.newBase) ? s.newBase : 'season';
+    const estimate = (k) => {   // 새로 개통할 달 k의 어림 금액
+      if (newBase === 'none') return 0;
+      if (newBase === 'avg3') return avg3;
+      if (newBase === 'avg12') return avg12;
+      const m = season[Number(k.slice(5)) - 1];
+      return m.avg === null ? avg12 : m.avg;
+    };
+
+    // 앞으로 예상: 이번 입력 금액 − 빠질 차례가 된 개통 달 몫 + 새로 개통할 달 몫(비중으로 어림)
+    // 입력한 달과 가장 최근 개통 달의 차이(lag)는 그대로 둬요: 27.1 입력엔 26.11 개통분이 더해진다고 봐요
+    if (active.length && cur.month) {
+      let added = 0;
+      for (let k = 1; k <= term; k++) {
+        const left = active.filter((r) => r.step > k);
+        const drop = active.filter((r) => r.step === k);
+        const keep = left.reduce((x, r) => x + r.total, 0);
+        const addMonth = addMonths(cur.last, k), addAmount = estimate(addMonth);
+        added += addAmount;
+        const amount = keep + added;
+        out.forecast.push({ month: addMonths(cur.month, k), amount, keep, added, addMonth, addAmount, remain: cur.total ? amount / cur.total : 0,
+          dropFrom: drop.map((r) => r.month), dropAmount: drop.reduce((x, r) => x + r.total, 0) });
+      }
+    }
+    Object.assign(out, { season, newBase, avg12, avg3 });
+
+    // 연도별 (개통 연도): 이번 · 지난 입력 · 비중 · 빠지는 때
+    const ys = {};
+    for (const r of out.rows) {
+      const y = r.month.slice(0, 4);
+      const o = ys[y] = ys[y] || { year: y, total: 0, val: 0, before: 0, share: 0, dropFrom: null, dropTo: null };
+      o.total += r.total; o.val += r.val; o.before += r.before || 0; o.share += r.share;
+      if (r.expires) { o.dropFrom = o.dropFrom && o.dropFrom < r.expires ? o.dropFrom : r.expires; o.dropTo = o.dropTo && o.dropTo > r.expires ? o.dropTo : r.expires; }
+    }
+    out.years = Object.values(ys).map((o) => Object.assign(o, { rate: prev ? rate(o.before, o.val) : null }));
+    out.next12 = out.forecast.slice(0, 12).reduce((x, f) => x + f.amount, 0);
+    out.next12Keep = out.forecast.slice(0, 12).reduce((x, f) => x + f.keep, 0);
+    return out;
+  }
+
+  // v4 이하 자료(months + settings.internet*) → v5 (지금 자료를 이번 입력으로)
+  function migrate(d, inputMonth) {
+    if (d && d.current) return d;
+    const s = (d && d.settings) || {};
+    return {
+      current: { month: inputMonth, cohorts: (d && d.months) || {}, internetTotal: Number(s.internetTotal) || 0 },
+      history: [],
+      settings: { term: s.term || 36, others: s.others || [], newBase: 'season' },
+      savedAt: d && d.savedAt,
+    };
+  }
+
+  // ───── 기존 엑셀 불러오기 ('추가관리수수료합산' 모양) ─────
+  // rows = 시트의 행 배열(셀 값 배열의 배열, 0부터). 찾는 것:
+  // - 'NN 년' + 오른쪽 '금액' 머리 → 아래 '1월'~'12월' 줄의 금액 = TV 월별 (첫 번째 표만, 인터넷 표는 수식이라 건너뜀)
+  // - 'NN년 N월 ... 이관금액' 글 → 바로 아래 줄 숫자 = 그달 TV 이관금액
+  // - '인터넷' 제목 아래 '총 합계금액' 줄의 숫자 = 인터넷 총액
+  // - 'NN년도' 머리 줄 아래 'SOIP' · 'PSTN' 같은 이름 줄 = 기타 항목 (인터넷 · TV · 합계 줄은 빼요)
+  function parseSheet(rows) {
+    const months = {}, others = [], notes = [];
+    let internetTotal = 0;
+    const cell = (r, c) => (rows[r] ? rows[r][c] : undefined);
+    const tvDone = new Set(), extraDone = new Set();
+    let internetTitleRow = -1;
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r] || [];
+      for (let c = 0; c < row.length; c++) {
+        const t = text(row[c]);
+        if (!t) continue;
+        if (internetTitleRow < 0 && /인터넷/.test(t) && /관리수수료/.test(t)) internetTitleRow = r;
+        // 연도 머리
+        const y = t.match(/^(\d{2}|\d{4})\s*년$/);
+        if (y && /금액/.test(text(cell(r, c + 1)))) {
+          const year = y[1].length === 2 ? '20' + y[1] : y[1];
+          if (tvDone.has(year)) continue;      // 두 번째(인터넷) 표는 TV 비중으로 계산한 값이라 건너뜀
+          let found = 0;
+          for (let rr = r + 1; rr < Math.min(rows.length, r + 16); rr++) {
+            const mm = text(cell(rr, c)).match(/^(\d{1,2})\s*월$/);
+            if (!mm) continue;
+            const mo = Number(mm[1]);
+            if (mo < 1 || mo > 12) continue;
+            const v = amount(cell(rr, c + 1));
+            const raw = value(cell(rr, c + 1));
+            if (typeof raw !== 'number' && !/^-?[\d,]+$/.test(text(raw))) continue;   // '-' · 빈칸
+            if (!v) continue;
+            months[year + '-' + String(mo).padStart(2, '0')] = { tv: Math.round(v), extra: 0 };
+            found++;
+          }
+          if (found || r < (internetTitleRow < 0 ? Infinity : internetTitleRow)) tvDone.add(year);
+        }
+        // 이관금액
+        const ev = t.match(/(\d{2}|\d{4})\s*년\s*(\d{1,2})\s*월.*이관/);
+        if (ev && (internetTitleRow < 0 || r < internetTitleRow)) {
+          const v = amount(cell(r + 1, c));
+          const k = (ev[1].length === 2 ? '20' + ev[1] : ev[1]) + '-' + String(Number(ev[2])).padStart(2, '0');
+          // 합친 셀은 옆 칸에도 같은 글이 읽혀요 → 처음 찾은 금액만 (옆 칸의 비중 0.03 같은 값은 무시)
+          if (Math.abs(v) >= 1 && !extraDone.has(k)) {
+            extraDone.add(k);
+            (months[k] = months[k] || { tv: 0, extra: 0 }).extra = Math.round(v);
+            notes.push(monthLabel(k) + ' 이관금액 ' + Math.round(v).toLocaleString('ko-KR') + '원');
+          }
+        }
+        // 인터넷 총액
+        if (/^총\s*합계\s*금액$/.test(t) && internetTitleRow >= 0 && r > internetTitleRow && !internetTotal) {
+          for (let cc = c + 1; cc < row.length; cc++) {
+            const raw = cell(r, cc);
+            if (typeof raw === 'number' || (typeof value(raw) === 'number' && !(raw && raw.formula))) { internetTotal = value(raw); break; }
+          }
+        }
+        // 기타 항목 (연도별 확인용 표)
+        if (/^\d{2}\s*년도$/.test(t) && !/^\d{2}\s*년도$/.test(text(cell(r, c - 1)))) {
+          const yearCols = [];
+          for (let cc = c; cc < row.length; cc++) {
+            const ym = text(row[cc]).match(/^(\d{2})\s*년도$/);
+            if (ym) yearCols.push([cc, '20' + ym[1]]);
+          }
+          for (let rr = r + 1; rr < Math.min(rows.length, r + 15); rr++) {
+            const name = text(cell(rr, c - 1));
+            if (!name || /인터넷|^TV$|합계/.test(name)) continue;
+            for (const [cc, year] of yearCols) {
+              const raw = cell(rr, cc);
+              if (raw && typeof raw === 'object' && raw.formula) continue;
+              const v = amount(raw);
+              if (v) others.push({ year, name, amount: Math.round(v) });
+            }
+          }
+        }
+      }
+    }
+    // TV 칸이 이관금액까지 합친 값이면(엑셀에 '전체내역'을 넣은 경우) 엑셀처럼 빼 줘요 — 수식 결과를 읽어서 이미 빠져 있어요
+    return { months, internetTotal: Math.round(internetTotal), others, notes };
+  }
+
+  return { MONTH_RE, idx, key, addMonths, monthLabel, rate, amount, snapshot, compute, migrate, parseSheet };
+}));
+</script><script id="app-js">'use strict';
+// 관리수수료 v5. 매월 초에 개통 달별 금액을 새로 적고(해지 · 미납으로 매달 달라짐), 지난 입력과 비교해요.
+// - claude.ai 페이지: 만든 사람이 [저장하기]를 누르면 페이지가 새 자료로 다시 올라가고, 보는 사람은 늘 최신 자료를 봐요.
+// - 내려받은 HTML 파일: 그 PC에서 고치고 [저장하기]로 파일에 다시 써요 (크롬 · 엣지는 같은 파일에, 아니면 새 파일로 내려받기).
+// - GitHub Pages 주소: 저장소의 data.json을 읽고, 본인은 GitHub 토큰으로 data.json에 저장해요 (#gh-config가 있을 때).
+// 계산은 #fee-calc (FeeCalc)
+
+// ───── 상태 ─────
+let SAVED = JSON.parse(document.getElementById('fee-data').textContent);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+SAVED = FeeCalc.migrate(SAVED, thisMonth());
+let data = clone(SAVED);
+let dirty = false, canEdit = false, mode = 'view', artifactApi = null, downloadsApi = null, fileHandle = null;   // mode: view | claude | file | github
+let res = null, year = null, showAllForecast = false;
+const DRAFT_KEY = 'fee-draft-v5';
+
+// ───── 도우미 ─────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const won = (n) => Math.round(n).toLocaleString('ko-KR');
+const fmt = (n) => (n === null || n === undefined || Math.round(n) === 0 ? '-' : won(n));
+const signed = (n) => (n === null || n === undefined ? '-' : Math.round(n) > 0 ? '+' + won(n) : Math.round(n) < 0 ? '−' + won(-n) : '0');
+const pct = (r) => (r === null || r === undefined ? '-' : (r > 0 ? '▲ ' : r < 0 ? '▼ ' : '') + (Math.abs(r) * 100).toFixed(1) + '%');
+const pct1 = (r) => (r * 100).toFixed(1) + '%';
+const cls = (n) => (n === null || n === undefined ? '' : Math.round(n * 1e6) > 0 ? 'up' : Math.round(n * 1e6) < 0 ? 'down' : 'zero');
+const label = (k) => FeeCalc.monthLabel(k);
+const short = (k) => k.slice(2, 4) + '.' + Number(k.slice(5));
+const show = (el, on) => { el.hidden = !on; };
+function msg(el, kind, html) { el.innerHTML = '<div class="msg ' + kind + '">' + html + '</div>'; show(el, true); }
+const parseMoney = (s) => { const t = String(s || '').replace(/[,\s원]/g, ''); return t === '' || t === '-' ? 0 : Number(t); };
+const moneyOk = (s) => /^-?[\d,\s]*원?$/.test(String(s || '').trim());
+function bindMoney(input) { input.addEventListener('blur', () => { if (moneyOk(input.value) && input.value.trim()) input.value = won(parseMoney(input.value)); }); }
+const dateText = (iso) => { try { return iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { return ''; } };
+const S = () => data.settings;
+const C = () => data.current;
+const PAGE_URL = 'https://claude.ai/artifact/URMHfn2jZ2A6baC7fwcX1x';
+
+// ───── 화면 뼈대 ─────
+document.getElementById('app').innerHTML = `
+<main>
+  <header>
+    <div class="titlerow">
+      <h1>관리수수료</h1>
+      <span class="pill" id="modePill">보기 전용</span>
+      <button class="small" id="btnGhLogin" hidden>수정하기 (본인)</button>
+      <button class="small" id="btnGhLogout" hidden>이 PC에서 로그아웃</button>
+    </div>
+    <div id="ghBox" hidden></div>
+    <p class="lead" id="lead"></p>
+    <div id="modeNote" hidden></div>
+  </header>
+
+  <section aria-labelledby="h-sum" class="block">
+    <h2 id="h-sum" class="vh">요약</h2>
+    <div class="report" id="report">
+      <div class="rhead">
+        <div><b id="rTitle">관리수수료 보고</b><div class="g" id="rDate"></div></div>
+        <button class="small primary" id="btnImg" data-html2canvas-ignore>이미지로 저장</button>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div class="rgrid"><div class="rbox" id="rTrend"></div><div class="rbox" id="rTop"></div><div class="rbox" id="rYears"></div></div>
+    </div>
+    <figure class="chart card" id="chartBox">
+      <figcaption><b>입력한 달마다 관리수수료 합계</b><span class="legend"><span><i class="sw"></i>입력한 금액</span><span><i class="sw f"></i>앞으로 예상</span></span></figcaption>
+      <div id="chart"></div>
+    </figure>
+  </section>
+
+  <section class="card" aria-labelledby="h-cur">
+    <div class="row">
+      <h2 id="h-cur" class="grow">개통 달별 금액 <small id="curSub"></small></h2>
+      <span class="row" id="ownerBtns" hidden>
+        <label class="basepick">입력한 달 <input type="month" id="inMonth"></label>
+        <button class="small primary" id="btnNewInput"></button>
+      </span>
+    </div>
+    <p class="hint" id="gridHint"></p>
+    <div class="row">
+      <div class="tabs" role="tablist" id="yearTabs"></div>
+      <span id="yearBtns" hidden><button class="small" id="btnNextYear">+ 다음 해</button></span>
+    </div>
+    <div class="tablewrap" id="grid"></div>
+    <div class="tablewrap" id="totals"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-in">
+    <div class="row">
+      <h2 id="h-in" class="grow">입력 기록 <small>매월 입력한 합계와 지난 입력 대비</small></h2>
+      <button class="small" id="btnExcel" hidden>엑셀로 내려받기</button>
+      <button class="small" id="btnHtml" hidden>HTML 파일로 내려받기</button>
+    </div>
+    <div class="tablewrap" id="inputs"></div>
+    <div id="excelMsg" hidden></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-fc">
+    <div class="row"><h2 id="h-fc" class="grow">앞으로 예상 <small>그동안 개통 비중대로 접수 · 개통이 이어진다고 볼 때</small></h2><label class="basepick">새 개통 어림 <select id="newBase"><option value="season">같은 달 개통 평균 (달별 비중)</option><option value="avg12">최근 12개월 개통 평균</option><option value="avg3">최근 3개월 개통 평균</option><option value="none">새 개통 없음</option></select></label></div>
+    <ol class="how" id="how"></ol>
+    <div class="cols">
+      <div class="stack">
+        <h3>개통 연도별 비중 · 빠지는 때</h3>
+        <div class="tablewrap" id="yearTable"></div>
+        <h3>개통 달별 비중 <small>같은 달 개통분 평균 → 새 개통 어림</small></h3>
+        <div class="tablewrap" id="seasonTable"></div>
+      </div>
+      <div class="stack">
+        <h3>달별 예상</h3>
+        <div class="tablewrap" id="fcTable"></div>
+        <button class="small" id="btnFcAll"></button>
+      </div>
+    </div>
+  </section>
+
+  <details class="card" id="setBox">
+    <summary><b>받는 기간 · 기타 항목 · 불러오기</b> <span class="hint" id="setSummary"></span></summary>
+    <div class="stack">
+      <div class="setgrid" id="setGrid"></div>
+      <div>
+        <h3>기타 항목 <small>SOIP · PSTN · 추가 등 연도별 금액 — 참고용이라 합계 · 예상에는 안 써요</small></h3>
+        <div class="tablewrap" id="othersTable"></div>
+        <div class="row" id="otherAddRow" hidden><button class="small" id="btnAddOther">+ 항목 추가</button></div>
+      </div>
+      <div class="row" id="importRow" hidden>
+        <label class="filebtn"><input type="file" accept=".xlsx" id="fileImport"><span>엑셀에서 이번 입력 불러오기</span></label>
+        <label class="filebtn"><input type="file" accept=".html,.htm" id="htmlImport"><span>내려받은 HTML에서 자료 가져오기</span></label>
+        <span class="hint">엑셀: ‘추가관리수수료합산’ 모양 · HTML: 이 페이지를 내려받아 PC에서 고친 파일</span>
+      </div>
+      <div id="importResult" hidden></div>
+    </div>
+  </details>
+
+  <div class="savebar" id="saveBar" hidden>
+    <span id="saveText">저장하지 않은 변경이 있어요</span>
+    <button class="ghost" id="btnRevert">되돌리기</button>
+    <button class="primary" id="btnSave">저장하기</button>
+  </div>
+  <div id="saveMsg" hidden></div>
+  <footer id="foot"></footer>
+</main>
+<div class="tip" id="tip" role="status" hidden></div>`;
+
+// ───── 저장 ─────
+function markDirty() {
+  dirty = true;
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ base: SAVED.savedAt, data })); } catch (e) { /* 없어도 됨 */ }
+  show($('saveBar'), canEdit && dirty);
+  $('saveText').textContent = mode === 'file' ? '저장하지 않은 변경이 있어요 (이 PC 파일)' : '저장하지 않은 변경이 있어요';
+}
+function buildDoc(next) {
+  const head = document.head.querySelector('style');
+  const reset = head && head.id !== 'app-css' ? head.textContent
+    : ':root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}';
+  const json = JSON.stringify(next).replace(/</g, '\\u003c');
+  return '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>' + reset + '</style></head><body>' +
+    '<title>관리수수료 계산</title><meta name="claude:viewport-fit-sides" content="cover">' +
+    '<style id="app-css">' + $('app-css').textContent + '</style>' +
+    '<div id="app"></div>' +
+    '<script type="application/json" id="fee-data">' + json + '<\/script>' +
+    '<script id="fee-calc">' + $('fee-calc').textContent + '<\/script>' +
+    '<script id="app-js">' + $('app-js').textContent + '<\/script>' +
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" async><\/script>' +
+    '</body></html>';
+}
+const fileName = () => 'management-fee-' + (C().month || thisMonth()) + '.html';
+function downloadText(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/html;charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+// 내려받은 파일에서: 크롬 · 엣지는 고른 파일에 그대로 덮어쓰고, 안 되면 새 파일로 내려받아요
+async function saveToFile(doc) {
+  if (window.showSaveFilePicker) {
+    try {
+      if (!fileHandle) fileHandle = await window.showSaveFilePicker({ suggestedName: fileName(), types: [{ description: 'HTML', accept: { 'text/html': ['.html'] } }] });
+      const w = await fileHandle.createWritable(); await w.write(doc); await w.close();
+      return '‘' + fileHandle.name + '’ 파일에 저장했어요. 다음에도 이 파일을 열어서 이어서 쓰면 돼요.';
+    } catch (e) {
+      if (e && e.name === 'AbortError') return null;
+      fileHandle = null;
+    }
+  }
+  downloadText(fileName(), doc);
+  return '새 파일(' + fileName() + ')로 내려받았어요. 다음엔 그 파일을 열어서 이어서 쓰면 돼요.';
+}
+$('btnSave').onclick = async () => {
+  const btn = $('btnSave'); btn.disabled = true; $('saveText').textContent = '저장하는 중이에요…';
+  const next = clone(data); next.savedAt = new Date().toISOString();
+  if (mode === 'file') {
+    const done = await saveToFile(buildDoc(next));
+    btn.disabled = false;
+    if (!done) { $('saveText').textContent = '저장을 취소했어요'; return; }
+    SAVED = next; data = clone(next); dirty = false;
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch (e) { /* 없어도 됨 */ }
+    show($('saveBar'), false); msg($('saveMsg'), 'ok', done); renderAll();
+    return;
+  }
+  if (mode === 'github') {
+    try {
+      await ghSave(next);
+      SAVED = next; data = clone(next); dirty = false;
+      try { sessionStorage.removeItem(DRAFT_KEY); } catch (e) { /* 없어도 됨 */ }
+      show($('saveBar'), false); btn.disabled = false;
+      msg($('saveMsg'), 'ok', 'GitHub에 저장했어요. 1~2분 뒤부터 주소로 여는 모든 사람에게 새 자료가 보여요.'); renderAll();
+    } catch (e) {
+      btn.disabled = false;
+      if (e.code === 'conflict') $('saveText').textContent = '그사이 다른 곳에서 먼저 저장됐어요. 새로 고침해서 최신 자료를 받은 뒤 다시 고쳐 주세요.';
+      else if (e.code === 'auth') { $('saveText').textContent = '토큰이 만료됐거나 권한이 없어요. [수정하기]에서 토큰을 다시 넣어 주세요.'; try { localStorage.removeItem(GH_TOKEN_KEY); } catch (x) { /* 없어도 됨 */ } ghToken = null; canEdit = false; applyMode(); show($('saveBar'), true); }
+      else $('saveText').textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+    }
+    return;
+  }
+  if (!artifactApi) { btn.disabled = false; return; }
+  try {
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch (e) { /* 없어도 됨 */ }
+    await artifactApi.publish(buildDoc(next));
+    $('saveText').textContent = '저장했어요. 새 자료로 다시 열려요…';
+  } catch (e) {
+    const code = e && e.code;
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ base: SAVED.savedAt, data })); } catch (x) { /* 없어도 됨 */ }
+    if (code === 'not_writer' || code === 'not_granted') { canEdit = false; applyMode(); msg($('saveMsg'), 'warn', '이 화면에서는 저장할 수 없어요. 보기 전용으로 열렸어요.'); }
+    else if (code === 'conflict') $('saveText').textContent = '그사이 다른 곳에서 저장돼서 최신 자료로 다시 열려요.';
+    else if (code === 'rate_limited') $('saveText').textContent = '저장이 너무 잦아요. 잠시 뒤 다시 눌러 주세요.';
+    else $('saveText').textContent = '저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+    btn.disabled = false;
+  }
+};
+$('btnRevert').onclick = () => {
+  data = clone(SAVED); dirty = false;
+  try { sessionStorage.removeItem(DRAFT_KEY); } catch (e) { /* 없어도 됨 */ }
+  year = null; show($('saveBar'), false); renderAll();
+};
+$('btnHtml').onclick = async () => {
+  const doc = buildDoc(Object.assign(clone(data), { savedAt: SAVED.savedAt }));
+  if (downloadsApi) {
+    try { await downloadsApi.save({ filename: fileName(), data: new TextEncoder().encode(doc) }); }
+    catch (e) { if (!(e && /dismiss|declin|cancel/.test(String(e.code)))) msg($('excelMsg'), 'err', 'HTML 파일을 내려받지 못했어요. 다시 눌러 주세요.'); }
+  } else downloadText(fileName(), doc);
+};
+
+// ───── 요약 ─────
+function renderSummary() {
+  const cur = res.cur, prev = res.prev, n = cur.rows.length;
+  $('lead').innerHTML = (cur.month ? '<b>' + esc(label(cur.month)) + ' 입력</b>' : '입력') +
+    (n ? ' · 개통 ' + short(cur.first) + '~' + short(cur.last) + ' (' + n + '개월)' : '') +
+    (prev ? ' · 지난 입력 ' + esc(label(prev.month)) : '') +
+    (SAVED.savedAt ? ' · 마지막 저장 ' + esc(dateText(SAVED.savedAt)) : '');
+  const f1 = res.forecast[0], f12 = res.forecast[11] || res.forecast[res.forecast.length - 1];
+  const tiles = [{
+    k: (cur.month ? label(cur.month) : '이번') + ' 입력 합계', v: won(cur.total), u: '원', main: true,
+    s: prev ? '<span class="' + cls(res.rate) + '">지난 입력(' + short(prev.month) + ') 대비 ' + pct(res.rate) + '</span> <span class="sub">(' + signed(res.diff) + '원)</span>'
+      : '첫 입력이에요 · 다음 달에 새로 입력하면 이 금액과 비교해요',
+  }];
+  if (prev) {
+    const sm = res.same;
+    tiles.push({ k: '같은 개통 달끼리 (해지 · 미납 영향)', v: '<span class="' + cls(sm.diff) + '">' + signed(sm.diff) + '</span>', u: '원',
+      s: '<span class="' + cls(sm.rate) + '">' + pct(sm.rate) + '</span> · 줄어든 ' + sm.down + '개 · 늘어난 ' + sm.up + '개 개통 달' });
+    tiles.push({ k: '빠진 · 새로 생긴 개통 달', v: (res.gone.list.length ? '−' + won(res.gone.total) : '0') + ' / ' + (res.added.list.length ? '+' + won(res.added.total) : '0'), u: '원',
+      s: (res.gone.list.length ? '빠짐 ' + res.gone.list.map(short).join(', ') : '빠진 달 없음') + ' · ' + (res.added.list.length ? '새로 ' + res.added.list.map(short).join(', ') : '새 달 없음') });
+  } else {
+    tiles.push({ k: '지난 입력 대비', v: '-', u: '', s: '다음 입력부터 개통 달별로 비교해요' });
+    if (f1) tiles.push({ k: '다음 달 예상 (' + label(f1.month) + ')', v: won(f1.amount), u: '원',
+      s: (f1.dropFrom.length ? short(f1.dropFrom[0]) + '분 −' + won(f1.dropAmount) : '빠지는 달 없음') + (f1.addAmount ? ' · ' + short(f1.addMonth) + ' 새 개통 +' + won(f1.addAmount) + '(어림)' : '') });
+  }
+  if (f12) tiles.push({ k: '1년 뒤 예상 월액 (' + label(f12.month) + ')', v: won(f12.amount), u: '원',
+    s: '이번 입력의 <b>' + pct1(f12.remain) + '</b>' + (res.newBase !== 'none' ? ' · 새 개통 없으면 ' + money(f12.keep) : ' · 새 개통 없을 때') });
+  $('tiles').innerHTML = tiles.map((t) => '<div class="tile' + (t.main ? ' main' : '') + '"><div class="k">' + esc(t.k) + '</div><div class="v">' + t.v +
+    '<span class="u">' + t.u + '</span></div><div class="s">' + t.s + '</div></div>').join('');
+}
+
+// ───── 보고 요약 (한눈에 · 이미지로 저장) ─────
+function bars(items) {   // 가로 막대 목록: [{ name, v, txt, sub, cls, f }]
+  const max = Math.max(1, ...items.map((x) => Math.abs(x.v)));
+  return items.map((x) => '<div class="hb' + (x.f ? ' f' : '') + '"><span class="n">' + x.name + '</span><span class="track"><i class="' + (x.cls || '') +
+    '" style="width:' + Math.max(1.5, Math.abs(x.v) / max * 100).toFixed(1) + '%"></i></span><span class="t ' + (x.cls || '') + '">' + x.txt +
+    (x.sub ? ' <small>' + x.sub + '</small>' : '') + '</span></div>').join('');
+}
+function renderReport() {
+  const cur = res.cur, prev = res.prev;
+  $('rTitle').textContent = '관리수수료 보고 · ' + (cur.month ? label(cur.month) + ' 입력' : '입력');
+  $('rDate').textContent = (prev ? '지난 입력 ' + label(prev.month) + '과 비교 · ' : '첫 입력 · ') + '개통 ' + (cur.first ? short(cur.first) + '~' + short(cur.last) : '-') +
+    ' (' + cur.rows.length + '개월) · ' + (SAVED.savedAt ? dateText(SAVED.savedAt) + ' 저장' : '');
+  // 흐름: 입력한 달 합계(최근 6번) + 앞으로 6개월 예상
+  const past = res.inputs.filter((x) => x.month).slice(-6), fut = res.forecast.slice(0, 6);
+  $('rTrend').innerHTML = '<h3>합계 흐름 <small>진한 막대 = 입력 · 옅은 막대 = 예상</small></h3>' + bars(
+    past.map((x) => ({ name: short(x.month), v: x.total, txt: money(x.total), sub: x.prevMonth ? '<span class="' + cls(x.rate) + '">' + pct(x.rate) + '</span>' : '' }))
+      .concat(fut.map((f) => ({ name: short(f.month), v: f.amount, txt: money(f.amount), sub: '예상', f: true }))));
+  // 많이 변한 개통 달 (지난 입력이 있을 때) · 없으면 곧 빠질 개통 달
+  if (prev) {
+    const moved = res.rows.filter((r) => r.diff !== null && Math.round(r.diff) !== 0).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 7);
+    $('rTop').innerHTML = '<h3>많이 변한 개통 달 <small>지난 입력 대비</small></h3>' + (moved.length ? bars(moved.map((r) => ({
+      name: short(r.month), v: r.diff, cls: cls(r.diff), txt: signed(r.diff),
+      sub: r.status === 'new' ? '새 개통' : r.status === 'gone' ? '빠짐' : pct(r.rate) }))) : '<p class="hint">달라진 개통 달이 없어요.</p>');
+  } else {
+    const soon = res.forecast.slice(0, 6).filter((f) => f.dropFrom.length);
+    $('rTop').innerHTML = '<h3>곧 빠질 개통 달 <small>' + res.term + '개월이 지나는 차례</small></h3>' + (soon.length ? bars(soon.map((f) => ({
+      name: short(f.month), v: f.dropAmount, cls: 'down', txt: '−' + won(f.dropAmount), sub: short(f.dropFrom[0]) + ' 개통분' }))) : '<p class="hint">6개월 안에 빠지는 개통 달이 없어요.</p>') +
+      '<p class="hint">다음 달에 새로 입력하면 여기에 많이 변한 개통 달(해지 · 미납)이 나와요.</p>';
+  }
+  // 개통 연도별
+  $('rYears').innerHTML = '<h3>개통 연도별 <small>비중' + (prev ? ' · 지난 대비' : '') + '</small></h3>' + bars(res.years.filter((y) => y.total || y.before).map((y) => ({
+    name: y.year.slice(2) + '년', v: y.total, txt: money(y.total), sub: pct1(y.share) + (prev ? ' · <span class="' + cls(y.rate) + '">' + pct(y.rate) + '</span>' : '') })));
+}
+
+// 이미지로 저장: 보고 요약 카드를 PNG로 (html2canvas는 처음 누를 때 불러와요)
+function loadScript(src) {
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+$('btnImg').onclick = async () => {
+  const btn = $('btnImg'); btn.disabled = true; const old = btn.textContent; btn.textContent = '만드는 중…';
+  try {
+    if (typeof html2canvas === 'undefined') await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    const canvas = await html2canvas($('report'), {
+      scale: 2, backgroundColor: '#ffffff', logging: false,
+      onclone: (doc) => { doc.documentElement.setAttribute('data-theme', 'light'); doc.getElementById('report').classList.add('shot'); },
+    });
+    const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+    const name = 'management-fee-report-' + (res.cur.month || thisMonth()) + '.png';
+    if (downloadsApi) await downloadsApi.save({ filename: name, data: new Uint8Array(await blob.arrayBuffer()) });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    btn.textContent = '저장했어요';
+  } catch (e) {
+    btn.textContent = old;
+    if (!(e && /dismiss|declin|cancel/.test(String(e.code)))) msg($('saveMsg'), 'err', '이미지를 만들지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+  } finally { setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 1500); }
+};
+
+// 그래프: 입력한 달마다 합계(진하게) + 앞으로 12개월 예상(옅게)
+function renderChart() {
+  const past = res.inputs.filter((x) => x.month).slice(-24).map((x) => ({ month: x.month, v: x.total, x, f: false }));
+  const fut = res.forecast.slice(0, 12).map((f) => ({ month: f.month, v: f.amount, remain: f.remain, f: true }));
+  const pts = past.concat(fut);
+  if (!pts.length) { $('chart').innerHTML = ''; return; }
+  const W = 1000, H = 240, L = 56, R = 8, T = 16, B = 26;
+  const max = Math.max(1, ...pts.map((p) => p.v));
+  const step = niceStep(max / 4), top = Math.ceil(max / step) * step;
+  const y = (v) => T + (H - T - B) * (1 - Math.max(0, v) / top);
+  const bw = (W - L - R) / Math.max(pts.length, 12), gap = Math.min(6, bw * 0.25);
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="입력한 달마다 관리수수료 합계와 예상">';
+  for (let v = 0; v <= top + 1e-6; v += step) {
+    svg += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="axis" x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + money(v) + '</text>';
+  }
+  pts.forEach((p, i) => {
+    const x = L + i * bw, h = Math.max(0, y(0) - y(p.v));
+    svg += '<path class="bar' + (p.f ? ' f' : '') + '" data-i="' + i + '" d="' + barPath(x + gap / 2, y(0) - h, bw - gap, h, Math.min(4, (bw - gap) / 2)) + '"/>';
+    if (i % 2 === 0 || pts.length <= 13) svg += '<text class="axis" x="' + (x + bw / 2) + '" y="' + (H - 7) + '" text-anchor="middle">' + short(p.month) + '</text>';
+  });
+  if (fut.length && past.length) {
+    const x = L + past.length * bw;
+    svg += '<line class="divider" x1="' + x + '" x2="' + x + '" y1="' + T + '" y2="' + y(0) + '"/><text class="lbl" x="' + (x + 6) + '" y="' + (T + 8) + '">예상</text>';
+  }
+  pts.forEach((p, i) => { svg += '<rect data-i="' + i + '" x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '" fill="transparent"/>'; });
+  $('chart').innerHTML = svg + '</svg>';
+  $('chart').pts = pts;
+}
+function tipText(p) {
+  return '<b>' + label(p.month) + (p.f ? ' 예상' : ' 입력') + '</b>' + won(p.v) + '원<br>' +
+    (p.f ? '이번 입력의 ' + pct1(p.remain) : p.x.prevMonth ? '지난 입력 대비 ' + pct(p.x.rate) : '첫 입력');
+}
+function barPath(x, y0, w, h, r) {
+  if (h <= 0) return '';
+  r = Math.min(r, h);
+  return 'M' + x + ',' + (y0 + h) + 'V' + (y0 + r) + 'Q' + x + ',' + y0 + ' ' + (x + r) + ',' + y0 + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y0 + ' ' + (x + w) + ',' + (y0 + r) + 'V' + (y0 + h) + 'Z';
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (raw <= m * p) return m * p;
+  return 10 * p;
+}
+function money(v) { return v >= 1e8 ? +(v / 1e8).toFixed(2) + '억' : v >= 1e4 ? won(v / 1e4) + '만' : won(v); }
+let hot = null;
+function hideTip() { show($('tip'), false); if (hot) { hot.classList.remove('hot'); hot = null; } }
+$('chart').addEventListener('mousemove', (e) => {
+  const t = e.target.closest('[data-i]'), tip = $('tip'), pts = $('chart').pts;
+  if (!t || !pts) { hideTip(); return; }
+  const p = pts[Number(t.dataset.i)];
+  const bar = $('chart').querySelector('path[data-i="' + t.dataset.i + '"]');
+  if (hot !== bar) { if (hot) hot.classList.remove('hot'); hot = bar; if (bar) bar.classList.add('hot'); }
+  tip.innerHTML = tipText(p);
+  show(tip, true);
+  tip.style.left = Math.max(8, Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + 'px';
+});
+$('chart').addEventListener('mouseleave', hideTip);
+
+// ───── 개통 달별 금액 (연도 탭) ─────
+function yearList() {
+  const ys = new Set(res.rows.map((r) => r.month.slice(0, 4)));
+  if (year) ys.add(year);
+  if (!ys.size) ys.add(String(new Date().getFullYear()));
+  return [...ys].sort();
+}
+function renderYearTabs() {
+  const ys = yearList();
+  if (!year || !ys.includes(year)) year = ys[ys.length - 1];
+  $('yearTabs').innerHTML = ys.map((y) => '<button role="tab" data-y="' + y + '" aria-selected="' + (y === year) + '">' + y + '년</button>').join('');
+}
+$('yearTabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; year = b.dataset.y; renderYearTabs(); renderGrid(); };
+$('btnNextYear').onclick = () => { year = String(Number(yearList().slice(-1)[0]) + 1); renderYearTabs(); renderGrid(); };
+
+function renderGrid() {
+  const prev = res.prev, cur = res.cur;
+  $('curSub').textContent = (cur.month ? label(cur.month) + ' 입력' : '이번 입력') + (prev ? ' · 지난 입력(' + label(prev.month) + ')과 비교' : ' · 다음 입력부터 비교');
+  $('gridHint').innerHTML = canEdit
+    ? '개통 달마다 이번 달 받은 금액을 적어요 (해지 · 미납으로 줄면 줄어든 금액 그대로). 고친 뒤 <b>[저장하기]</b>를 눌러 주세요. ' +
+      '증감은 손으로 적은 금액(TV + 이관 + 직접 적은 인터넷)끼리 비교하고, 인터넷을 비워 두면 아래 인터넷 총액을 TV 비중대로 나눠요(흐린 글씨).'
+    : '증감은 지난 입력의 같은 개통 달과 비교해요 (TV + 이관 + 직접 적은 인터넷).';
+  const byMonth = {};
+  for (const r of res.rows) byMonth[r.month] = r;
+  const cohorts = C().cohorts;
+  let html = '<table class="rec"><thead><tr><th class="l">개통 달</th><th>TV</th><th>이관 등</th><th>인터넷</th><th class="tot">합계</th>' +
+    '<th>지난 입력</th><th>증감액</th><th>증감율</th><th>비중</th><th class="l">빠지는 때</th><th class="l memo">메모</th></tr></thead><tbody>';
+  const sum = { total: 0, val: 0, before: 0, n: 0 };
+  for (let mo = 1; mo <= 12; mo++) {
+    const k = year + '-' + String(mo).padStart(2, '0'), r = byMonth[k], d = cohorts[k];
+    if (!canEdit && !r) continue;
+    if (r) { sum.total += r.total; sum.val += r.val; sum.before += r.before || 0; sum.n++; }
+    const tag = r && r.status === 'new' ? '<span class="badge">새 개통</span>' : r && r.status === 'gone' ? '<span class="badge gone">빠짐</span>' : '';
+    html += '<tr data-k="' + k + '"' + (r && r.status === 'gone' ? ' class="gone"' : '') + '><td class="l"><b>' + short(k) + '</b>' + tag + '</td>';
+    if (canEdit) {
+      const ph = r && r.present && !r.internetManual && r.internetAlloc ? won(r.internetAlloc) : '';
+      html += '<td><input class="money" data-f="tv" inputmode="numeric" aria-label="' + mo + '월 개통 TV" value="' + (d && d.tv ? won(d.tv) : '') + '"></td>' +
+        '<td><input class="money sm" data-f="extra" inputmode="numeric" aria-label="' + mo + '월 개통 이관 등" value="' + (d && d.extra ? won(d.extra) : '') + '"></td>' +
+        '<td><input class="money" data-f="internet" inputmode="numeric" aria-label="' + mo + '월 개통 인터넷" placeholder="' + ph + '" value="' + (d && typeof d.internet === 'number' ? won(d.internet) : '') + '"></td>';
+    } else {
+      html += '<td>' + fmt(r.tv) + '</td><td>' + fmt(r.extra) + '</td><td' + (r.present && !r.internetManual ? ' class="g"' : '') + '>' + fmt(r.internet) + '</td>';
+    }
+    html += '<td class="tot">' + (r && r.present ? won(r.total) : '') + '</td>' +
+      '<td class="g">' + (r && r.before !== null ? won(r.before) : '') + '</td>';
+    if (r && prev && r.diff !== null) {
+      html += '<td class="' + cls(r.diff) + '">' + signed(r.diff) + '</td><td class="' + cls(r.rate) + '"><b>' + (r.status === 'new' ? '새로' : r.status === 'gone' ? '빠짐' : pct(r.rate)) + '</b></td>';
+    } else html += '<td></td><td class="g">' + (r && !prev ? '다음 입력부터' : '') + '</td>';
+    html += '<td>' + (r && r.present ? pct1(r.share) : '') + '</td><td class="l g">' + (r && r.expires ? short(r.expires) : '') + '</td>';
+    html += canEdit ? '<td class="l memo"><input class="txt" data-f="memo" aria-label="' + mo + '월 개통 메모" value="' + esc(d ? d.memo || '' : '') + '"></td>'
+      : '<td class="l memo g">' + esc(r.memo || '') + '</td>';
+    html += '</tr>';
+  }
+  if (!sum.n && !canEdit) html += '<tr><td class="l" colspan="11">이 해에 개통한 달이 없어요.</td></tr>';
+  html += '</tbody>';
+  if (sum.n) {
+    html += '<tfoot><tr><td class="l">' + year + '년 개통</td><td colspan="3"></td><td class="tot">' + won(sum.total) + '</td>' +
+      '<td>' + (prev ? won(sum.before) : '') + '</td><td class="' + (prev ? cls(sum.val - sum.before) : '') + '">' + (prev ? signed(sum.val - sum.before) : '') + '</td>' +
+      '<td class="' + (prev ? cls(sum.val - sum.before) : '') + '">' + (prev ? pct(FeeCalc.rate(sum.before, sum.val)) : '') + '</td><td colspan="3"></td></tr></tfoot>';
+  }
+  $('grid').innerHTML = html + '</table>';
+  $('grid').querySelectorAll('input.money').forEach(bindMoney);
+  renderTotals();
+}
+$('grid').addEventListener('change', (e) => {
+  const input = e.target.closest('input'); if (!input || !canEdit) return;
+  const tr = input.closest('tr'), k = tr.dataset.k;
+  const get = (f) => tr.querySelector('[data-f="' + f + '"]').value;
+  for (const f of ['tv', 'extra', 'internet']) if (!moneyOk(get(f))) { input.setCustomValidity('숫자만 적어 주세요'); input.reportValidity(); return; }
+  input.setCustomValidity('');
+  const tv = Math.round(parseMoney(get('tv'))), extra = Math.round(parseMoney(get('extra')));
+  const inetRaw = get('internet').trim(), internet = inetRaw === '' ? null : Math.round(parseMoney(inetRaw));
+  const memo = get('memo').trim().slice(0, 200);
+  if (!tv && !extra && !internet && !memo) delete C().cohorts[k];
+  else C().cohorts[k] = { tv, extra, internet, memo };
+  markDirty();
+  const changedF = input.dataset.f;
+  setTimeout(() => {   // 다음 칸으로 옮긴 커서를 그대로 (Tab으로 이어서 입력)
+    const a = document.activeElement, at = a && a.closest && a.closest('#grid tr[data-k]');
+    const nextK = at ? at.dataset.k : null, nextF = at ? a.dataset.f : null;
+    renderAll();
+    const mark = $('grid').querySelector('tr[data-k="' + k + '"] [data-f="' + changedF + '"]');
+    if (mark) mark.closest('td').classList.add('changed');
+    if (nextK && nextF) { const el = $('grid').querySelector('tr[data-k="' + nextK + '"] [data-f="' + nextF + '"]'); if (el) { el.focus(); if (el.select) el.select(); } }
+  }, 0);
+});
+
+// 전체 합계: 손으로 적은 금액 + 인터넷 총액(배분) = 합계
+function renderTotals() {
+  const cur = res.cur, prev = res.prev;
+  const line = (name, a, b, extraTd) => '<tr><td class="l">' + name + '</td><td class="tot">' + (extraTd || won(a)) + '</td><td class="g">' + (prev ? won(b) : '-') + '</td>' +
+    '<td class="' + (prev ? cls(a - b) : '') + '">' + (prev ? signed(a - b) : '') + '</td><td class="' + (prev ? cls(a - b) : '') + '"><b>' + (prev ? pct(FeeCalc.rate(b, a)) : '') + '</b></td></tr>';
+  const inet = canEdit ? '<input class="money" id="internetTotal" inputmode="numeric" aria-label="인터넷 총액" value="' + (C().internetTotal ? won(C().internetTotal) : '') + '">' : null;
+  $('totals').innerHTML = '<table><thead><tr><th class="l">전체</th><th class="tot">이번 입력</th><th>지난 입력</th><th>증감액</th><th>증감율</th></tr></thead><tbody>' +
+    line('손으로 적은 금액 <span class="g">(개통 달별 합)</span>', cur.entered, prev ? prev.entered : 0) +
+    line('인터넷 총액 <span class="g">(비워 둔 개통 달에 TV 비중대로 나눔)</span>', cur.internetTotal, prev ? prev.internetTotal : 0, inet) +
+    '</tbody><tfoot>' + line('합계', cur.total, prev ? prev.total : 0).replace('<tr>', '<tr class="sum">') + '</tfoot></table>' +
+    (prev ? '' : '<p class="hint" style="padding:8px 12px">첫 입력이라 비교할 지난 입력이 없어요. 다음 달에 [새 달 입력 시작]으로 새로 적으면 여기에 증감율이 나와요.</p>');
+  if (canEdit) {
+    const el = $('internetTotal'); bindMoney(el);
+    el.onchange = () => { if (!moneyOk(el.value)) { el.value = C().internetTotal ? won(C().internetTotal) : ''; return; } C().internetTotal = Math.round(parseMoney(el.value)); markDirty(); renderAll(); };
+  }
+}
+
+// 입력한 달 · 새 달 입력 시작 (본인만)
+function renderOwner() {
+  show($('ownerBtns'), canEdit); show($('yearBtns'), canEdit);
+  if (!canEdit) return;
+  $('inMonth').value = C().month || '';
+  const next = FeeCalc.addMonths(C().month || thisMonth(), 1);
+  $('btnNewInput').textContent = '+ 새 달 입력 시작 (' + label(next) + ')';
+  $('btnNewInput').dataset.next = next;
+}
+$('inMonth').onchange = () => {
+  const v = $('inMonth').value;
+  const last = data.history.length ? data.history[data.history.length - 1].month : null;
+  if (!FeeCalc.MONTH_RE.test(v) || (last && v <= last)) { $('inMonth').value = C().month; msg($('saveMsg'), 'warn', '입력한 달은 지난 입력(' + label(last) + ') 뒤여야 해요.'); return; }
+  C().month = v; markDirty(); renderAll();
+};
+$('btnNewInput').onclick = () => {
+  const next = $('btnNewInput').dataset.next;
+  if (!confirm(label(C().month) + ' 입력을 기록으로 넘기고 ' + label(next) + ' 입력을 시작할까요?\n\n지금 금액을 그대로 옮겨 두니, 해지 · 미납 등으로 달라진 개통 달만 고치고 새 개통 달을 더해 주세요.')) return;
+  data.history.push(clone(C()));
+  data.current = Object.assign(clone(C()), { month: next });
+  year = null; markDirty(); renderAll();
+  msg($('saveMsg'), 'ok', label(next) + ' 입력을 시작했어요. 달라진 금액을 고치고 [저장하기]를 눌러 주세요.');
+};
+
+// ───── 입력 기록 ─────
+function renderInputs() {
+  const list = res.inputs.slice().reverse();
+  $('inputs').innerHTML = '<table><thead><tr><th class="l">입력한 달</th><th class="tot">합계</th><th>증감액</th><th>증감율</th><th>개통 달 수</th>' + (canEdit ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    list.map((x, i) => '<tr' + (i === 0 ? ' class="now"' : '') + '><td class="l"><b>' + (x.month ? esc(label(x.month)) : '-') + '</b>' + (i === 0 ? '<span class="badge">이번</span>' : '') + '</td>' +
+      '<td class="tot">' + won(x.total) + '</td>' +
+      (x.prevMonth ? '<td class="' + cls(x.diff) + '">' + signed(x.diff) + '</td><td class="' + cls(x.rate) + '"><b>' + pct(x.rate) + '</b></td>' : '<td colspan="2" class="g">첫 입력 · 다음 입력부터 비교</td>') +
+      '<td>' + x.count + '</td>' +
+      (canEdit ? '<td>' + (i > 0 ? '<button class="small danger" data-del="' + (list.length - 1 - i) + '">빼기</button>' : '') + '</td>' : '') + '</tr>').join('') +
+    '</tbody></table>';
+}
+$('inputs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-del]'); if (!b || !canEdit) return;
+  const i = Number(b.dataset.del), h = data.history[i];
+  if (!h || !confirm(label(h.month) + ' 입력 기록을 뺄까요? (저장해야 반영돼요)')) return;
+  data.history.splice(i, 1); markDirty(); renderAll();
+});
+
+// ───── 앞으로 예상 ─────
+function renderForecast() {
+  const cur = res.cur, w = res.rows.filter((r) => r.present);
+  if (!w.length) { $('how').innerHTML = '<li>개통 달별 금액을 적으면 앞으로 받을 금액을 대충 예상해요.</li>'; $('yearTable').innerHTML = ''; $('fcTable').innerHTML = ''; $('seasonTable').innerHTML = ''; show($('btnFcAll'), false); return; }
+  const oldest = w[0], f1 = res.forecast[0];
+  $('newBase').value = res.newBase; $('newBase').disabled = !canEdit;
+  const baseTxt = { season: '그동안 <b>같은 달에 개통한 몫의 평균</b>(아래 달별 비중표)', avg12: '<b>최근 12개월 개통분 평균</b>(' + won(res.avg12) + '원)',
+    avg3: '<b>최근 3개월 개통분 평균</b>(' + won(res.avg3) + '원)', none: '' }[res.newBase];
+  $('how').innerHTML =
+    '<li>이번 입력(' + esc(label(cur.month)) + ') 합계 <b>' + won(cur.total) + '원</b>에서 시작해요.</li>' +
+    '<li>개통 뒤 ' + res.term + '개월이 지난 개통 달 몫은 빠져요: ' + esc(label(oldest.month)) + ' 개통분(' + pct1(oldest.share) + ')이 ' + esc(label(oldest.expires)) + ' 입력부터 빠지고, 매달 하나씩 이어져요.</li>' +
+    (res.newBase === 'none' ? '<li>새 개통은 없다고 봐요 (지금 고객만 남을 때 줄어드는 모양).</li>'
+      : '<li>우리는 계속 접수 · 개통하니까 매달 새 개통분이 더해져요. 새 개통 금액은 ' + baseTxt + '으로 어림해요' +
+        (f1 ? ' — 예: ' + esc(label(f1.month)) + ' 입력엔 ' + short(f1.addMonth) + ' 개통분 <b>' + won(f1.addAmount) + '원</b>' : '') + '.</li>') +
+    '<li>예상 월액 = 이번 입력 − 빠지는 몫 + 새 개통 몫. 해지 · 미납은 매월 새로 입력하면 그 금액에서 다시 계산돼요.</li>';
+  // 달별(1~12월) 개통 비중
+  const yrs = [...new Set(w.map((r) => r.month.slice(0, 4)))].sort();
+  $('seasonTable').innerHTML = '<table><thead><tr><th class="l">개통 달</th>' + yrs.map((y) => '<th>' + y.slice(2) + '년</th>').join('') + '<th class="tot">평균</th><th>비중</th></tr></thead><tbody>' +
+    res.season.map((m) => '<tr><td class="l"><b>' + m.mo + '월</b></td>' + yrs.map((y) => { const x = m.list.find((r) => r.month.startsWith(y)); return '<td class="g">' + (x ? money(x.total) : '') + '</td>'; }).join('') +
+      '<td class="tot">' + (m.avg === null ? '-' : money(m.avg)) + '</td><td><b>' + pct1(m.share) + '</b></td></tr>').join('') + '</tbody></table>';
+  const others = {};
+  for (const o of S().others || []) others[o.year] = (others[o.year] || 0) + (Number(o.amount) || 0);
+  const hasOthers = false;   // 기타 항목은 ‘받는 기간 · 기타 항목’에서 봐요
+  $('yearTable').innerHTML = '<table><thead><tr><th class="l">개통 연도</th><th>이번 입력</th>' + (res.prev ? '<th>지난 대비</th>' : '') + (hasOthers ? '<th>기타 항목</th>' : '') +
+    '<th>비중</th><th class="l">빠지는 때</th></tr></thead><tbody>' +
+    res.years.map((y) => '<tr><td class="l"><b>' + y.year.slice(2) + '년</b></td><td>' + won(y.total) + '</td>' +
+      (res.prev ? '<td class="' + cls(y.rate) + '">' + pct(y.rate) + '</td>' : '') +
+      (hasOthers ? '<td>' + fmt(others[y.year] || 0) + '</td>' : '') +
+      '<td><b>' + pct1(y.share) + '</b></td>' +
+      '<td class="l">' + (y.dropFrom ? short(y.dropFrom) + (y.dropTo !== y.dropFrom ? '~' + short(y.dropTo) : '') : '<span class="g">-</span>') + '</td></tr>').join('') +
+    '</tbody><tfoot><tr><td class="l">합계</td><td>' + won(cur.total) + '</td>' + (res.prev ? '<td class="' + cls(res.rate) + '">' + pct(res.rate) + '</td>' : '') +
+    (hasOthers ? '<td>' + won(Object.values(others).reduce((a, b) => a + b, 0)) + '</td>' : '') + '<td>100%</td><td></td></tr></tfoot></table>';
+  const list = showAllForecast ? res.forecast : res.forecast.slice(0, 12);
+  const nn = res.newBase !== 'none';
+  $('fcTable').innerHTML = '<table><thead><tr><th class="l">입력 달</th><th class="tot">예상 월액</th><th>이번 대비</th><th>빠지는 몫</th>' + (nn ? '<th>새 개통(어림)</th><th>새 개통 없으면</th>' : '') + '</tr></thead><tbody>' +
+    list.map((f) => '<tr><td class="l"><b>' + label(f.month) + '</b></td><td class="tot">' + won(f.amount) + '</td><td class="' + cls(f.remain - 1) + '">' + pct1(f.remain) + '</td>' +
+      '<td class="down">' + (f.dropFrom.length ? '−' + money(f.dropAmount) + ' <small class="g">' + short(f.dropFrom[0]) + '</small>' : '') + '</td>' +
+      (nn ? '<td class="up">+' + money(f.addAmount) + ' <small class="g">' + short(f.addMonth) + '</small></td><td class="g">' + won(f.keep) + '</td>' : '') + '</tr>').join('') +
+    '</tbody><tfoot><tr><td class="l">앞으로 12개월 합계</td><td class="tot">' + won(res.next12) + '</td><td></td><td></td>' + (nn ? '<td></td><td class="g">' + won(res.next12Keep) + '</td>' : '') + '</tr></tfoot></table>';
+  show($('btnFcAll'), res.forecast.length > 12);
+  $('btnFcAll').textContent = showAllForecast ? '12개월만 보기' : res.forecast.length + '개월 모두 보기';
+}
+$('btnFcAll').onclick = () => { showAllForecast = !showAllForecast; renderForecast(); };
+$('newBase').onchange = (e) => { if (!canEdit) return; S().newBase = e.target.value; markDirty(); renderAll(); };
+
+// ───── 받는 기간 · 기타 항목 ─────
+function renderSettings() {
+  const s = S();
+  $('setSummary').textContent = '받는 기간 ' + s.term + '개월 · 기타 항목 ' + (s.others || []).length + '개';
+  $('setGrid').innerHTML = canEdit
+    ? '<label class="field"><span class="k">받는 기간</span><span class="unit"><input id="term" type="number" min="1" max="240" inputmode="numeric" value="' + s.term + '"> 개월</span><small>개통 뒤 이 기간이 지나면 관리수수료가 빠져요</small></label>'
+    : '<div class="field"><span class="k">받는 기간</span><span class="v">' + s.term + '개월</span><small>개통 뒤 이 기간이 지나면 관리수수료가 빠져요</small></div>';
+  if (canEdit) $('term').onchange = () => { const v = Math.round(Number($('term').value)); if (!(v >= 1 && v <= 240)) { $('term').value = s.term; return; } s.term = v; markDirty(); renderAll(); };
+  renderOthers();
+  show($('importRow'), canEdit);
+}
+function renderOthers() {
+  const list = S().others || [];
+  show($('otherAddRow'), canEdit);
+  if (!list.length) { $('othersTable').innerHTML = '<div class="empty">기타 항목이 없어요.</div>'; return; }
+  if (!canEdit) {
+    $('othersTable').innerHTML = '<table><thead><tr><th class="l">연도</th><th class="l">항목</th><th>금액</th></tr></thead><tbody>' +
+      list.map((o) => '<tr><td class="l">' + esc(o.year) + '</td><td class="l">' + esc(o.name) + '</td><td>' + fmt(o.amount) + '</td></tr>').join('') + '</tbody></table>';
+    return;
+  }
+  $('othersTable').innerHTML = '<table><thead><tr><th class="l">연도</th><th class="l">항목</th><th>금액</th><th></th></tr></thead><tbody>' +
+    list.map((o, i) => '<tr data-i="' + i + '"><td class="l"><input class="txt yr" data-f="year" inputmode="numeric" aria-label="연도" value="' + esc(o.year) + '"></td>' +
+      '<td class="l"><input class="txt" data-f="name" aria-label="항목 이름" value="' + esc(o.name) + '"></td>' +
+      '<td><input class="money" data-f="amount" inputmode="numeric" aria-label="금액" value="' + (o.amount ? won(o.amount) : '') + '"></td>' +
+      '<td><button class="small danger" data-del="' + i + '">빼기</button></td></tr>').join('') + '</tbody></table>';
+  $('othersTable').querySelectorAll('input.money').forEach(bindMoney);
+}
+$('othersTable').addEventListener('change', (e) => {
+  const input = e.target.closest('input'); if (!input || !canEdit) return;
+  const o = S().others[Number(input.closest('tr').dataset.i)], f = input.dataset.f;
+  if (f === 'year') { if (/^\d{4}$/.test(input.value.trim())) o.year = input.value.trim(); else { input.value = o.year; return; } }
+  else if (f === 'amount') { if (moneyOk(input.value)) o.amount = Math.round(parseMoney(input.value)); else { input.value = o.amount ? won(o.amount) : ''; return; } }
+  else o.name = input.value.trim().slice(0, 50) || '기타';
+  markDirty(); renderForecast();
+});
+$('othersTable').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-del]'); if (!b || !canEdit) return;
+  S().others.splice(Number(b.dataset.del), 1);
+  markDirty(); renderOthers(); renderForecast();
+});
+$('btnAddOther').onclick = () => {
+  S().others = S().others || [];
+  S().others.push({ year: year || String(new Date().getFullYear()), name: '기타', amount: 0 });
+  markDirty(); renderOthers();
+  const inputs = $('othersTable').querySelectorAll('input[data-f="name"]');
+  if (inputs.length) inputs[inputs.length - 1].select();
+};
+
+
+// ───── 엑셀에서 이번 입력 불러오기 (본인만) ─────
+$('fileImport').addEventListener('change', async () => {
+  const file = $('fileImport').files[0]; $('fileImport').value = '';
+  if (!file || !canEdit) return;
+  const box = $('importResult');
+  if (typeof ExcelJS === 'undefined') { msg(box, 'err', '엑셀 읽는 도구를 아직 불러오지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 해 주세요.'); return; }
+  msg(box, '', '‘' + esc(file.name) + '’ 읽는 중이에요…');
+  let parsed = null;
+  try {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    for (const ws of wb.worksheets) {
+      const rows = [];
+      ws.eachRow({ includeEmpty: true }, (row, n) => { rows[n - 1] = row.values.slice(1); });
+      const p = FeeCalc.parseSheet(rows);
+      if (Object.keys(p.months).length) { parsed = p; break; }
+    }
+  } catch (e) { msg(box, 'err', '엑셀 파일을 열지 못했어요. .xlsx 파일인지 확인해 주세요.'); return; }
+  if (!parsed) { msg(box, 'warn', '‘NN 년 · 금액’ 머리와 ‘1월’~‘12월’ 줄을 찾지 못했어요. 개통 달별 금액에 직접 적어 주세요.'); return; }
+  const keys = Object.keys(parsed.months).sort();
+  msg(box, 'ok', '<b>개통 ' + label(keys[0]) + ' ~ ' + label(keys[keys.length - 1]) + ' · ' + keys.length + '개월</b>을 찾았어요' +
+    (parsed.internetTotal ? ' · 인터넷 총액 ' + won(parsed.internetTotal) + '원' : '') + (parsed.others.length ? ' · 기타 항목 ' + parsed.others.length + '개' : '') +
+    '<br><b>' + esc(label(C().month)) + ' 입력의 개통 달별 금액이 엑셀 값으로 바뀌어요.</b>' +
+    '<div class="row" style="margin-top:8px"><button class="primary small" id="btnDoImport">이대로 넣기</button><button class="small" id="btnCancelImport">취소</button></div>');
+  $('btnCancelImport').onclick = () => show(box, false);
+  $('btnDoImport').onclick = () => {
+    const cohorts = {};
+    for (const k of keys) cohorts[k] = { tv: parsed.months[k].tv, extra: parsed.months[k].extra, internet: null, memo: (C().cohorts[k] && C().cohorts[k].memo) || '' };
+    C().cohorts = cohorts;
+    if (parsed.internetTotal) C().internetTotal = parsed.internetTotal;
+    if (parsed.others.length) S().others = parsed.others;
+    msg(box, 'ok', keys.length + '개월을 넣었어요. [저장하기]를 눌러야 반영돼요.');
+    year = null; markDirty(); renderAll();
+  };
+});
+
+// ───── 내려받은 HTML(PC에서 고친 파일)에서 자료 가져오기 (본인만) ─────
+$('htmlImport').addEventListener('change', async () => {
+  const file = $('htmlImport').files[0]; $('htmlImport').value = '';
+  if (!file || !canEdit) return;
+  const box = $('importResult');
+  let got = null;
+  try {
+    const doc = new DOMParser().parseFromString(await file.text(), 'text/html');
+    const el = doc.getElementById('fee-data');
+    got = el ? FeeCalc.migrate(JSON.parse(el.textContent), thisMonth()) : null;
+  } catch (e) { got = null; }
+  if (!got || !got.current) { msg(box, 'err', '이 파일에서 관리수수료 자료를 찾지 못했어요. 이 페이지에서 내려받은 HTML 파일인지 확인해 주세요.'); return; }
+  const n = Object.keys(got.current.cohorts || {}).length;
+  msg(box, 'ok', '<b>' + esc(label(got.current.month)) + ' 입력 · 개통 ' + n + '개월 · 지난 입력 ' + (got.history || []).length + '개</b>' +
+    (got.savedAt ? ' (파일 저장 ' + esc(dateText(got.savedAt)) + ')' : '') + '를 찾았어요.<br><b>지금 페이지 자료가 이 파일 자료로 모두 바뀌어요.</b>' +
+    '<div class="row" style="margin-top:8px"><button class="primary small" id="btnDoHtml">이대로 바꾸기</button><button class="small" id="btnCancelHtml">취소</button></div>');
+  $('btnCancelHtml').onclick = () => show(box, false);
+  $('btnDoHtml').onclick = () => {
+    data = { current: got.current, history: got.history || [], settings: Object.assign({ term: 36, others: [] }, got.settings), savedAt: SAVED.savedAt };
+    msg(box, 'ok', '파일 자료로 바꿨어요. [저장하기]를 눌러야 반영돼요.');
+    year = null; markDirty(); renderAll();
+  };
+});
+
+// ───── 엑셀로 내려받기 ─────
+$('btnExcel').onclick = async () => {
+  if (!res) return;
+  if (typeof ExcelJS === 'undefined') { msg($('excelMsg'), 'err', '엑셀 만드는 도구를 아직 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
+  const btn = $('btnExcel'); btn.disabled = true;
+  try {
+    const wb = new ExcelJS.Workbook();
+    const M = '#,##0;[Red]-#,##0', P = '+0.0%;[Red]-0.0%;0.0%';
+    const sheet = (name, cols) => { const ws = wb.addWorksheet(name); ws.columns = cols; ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; return ws; };
+    const a = sheet('개통 달별 (' + (res.cur.month || '') + ')', [{ header: '개통 달', key: 'm', width: 10 }, { header: 'TV', key: 'tv', width: 13, style: { numFmt: M } },
+      { header: '이관 등', key: 'ex', width: 12, style: { numFmt: M } }, { header: '인터넷', key: 'in', width: 13, style: { numFmt: M } },
+      { header: '합계', key: 't', width: 14, style: { numFmt: M } }, { header: '지난 입력', key: 'b', width: 13, style: { numFmt: M } },
+      { header: '증감액', key: 'd', width: 13, style: { numFmt: M } }, { header: '증감율', key: 'r', width: 9, style: { numFmt: P } },
+      { header: '비중', key: 's', width: 8, style: { numFmt: '0.0%' } }, { header: '빠지는 때', key: 'x', width: 10 }, { header: '메모', key: 'memo', width: 30 }]);
+    for (const r of res.rows) a.addRow({ m: r.month, tv: r.tv, ex: r.extra, in: Math.round(r.internet), t: Math.round(r.total), b: r.before, d: r.diff, r: r.rate,
+      s: r.present ? r.share : null, x: r.expires || (r.status === 'gone' ? '빠짐' : ''), memo: r.memo });
+    a.addRow({}); a.addRow({ m: '인터넷 총액', t: res.cur.internetTotal, b: res.prev ? res.prev.internetTotal : null });
+    a.addRow({ m: '합계', t: Math.round(res.cur.total), b: res.prev ? Math.round(res.prev.total) : null, d: res.diff === null ? null : Math.round(res.diff), r: res.rate });
+    const c = sheet('입력 기록', [{ header: '입력한 달', key: 'm', width: 11 }, { header: '합계', key: 't', width: 15, style: { numFmt: M } },
+      { header: '증감액', key: 'd', width: 13, style: { numFmt: M } }, { header: '증감율', key: 'r', width: 9, style: { numFmt: P } }, { header: '개통 달 수', key: 'n', width: 10 }]);
+    for (const x of res.inputs) c.addRow({ m: x.month, t: Math.round(x.total), d: x.diff === null ? null : Math.round(x.diff), r: x.rate, n: x.count });
+    const b = sheet('앞으로 예상', [{ header: '달', key: 'm', width: 10 }, { header: '예상 월액', key: 'v', width: 14, style: { numFmt: M } },
+      { header: '이번 대비', key: 'p', width: 10, style: { numFmt: '0.0%' } }, { header: '빠지는 개통 달', key: 'f', width: 14 }, { header: '빠지는 몫', key: 'd', width: 13, style: { numFmt: M } },
+      { header: '새 개통 달', key: 'am', width: 11 }, { header: '새 개통(어림)', key: 'aa', width: 13, style: { numFmt: M } }, { header: '새 개통 없으면', key: 'k', width: 14, style: { numFmt: M } }]);
+    for (const f of res.forecast) b.addRow({ m: f.month, v: Math.round(f.amount), p: f.remain, f: f.dropFrom.join(', '), d: Math.round(f.dropAmount), am: f.addMonth, aa: Math.round(f.addAmount), k: Math.round(f.keep) });
+    const buf = await wb.xlsx.writeBuffer(), name = 'management-fee-' + (res.cur.month || thisMonth()) + '.xlsx';
+    if (downloadsApi) await downloadsApi.save({ filename: name, data: buf });
+    else {
+      const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([buf])); l.download = name; document.body.appendChild(l); l.click(); l.remove();
+    }
+    show($('excelMsg'), false);
+  } catch (e) {
+    if (!(e && /dismiss|declin|cancel/.test(String(e.code)))) msg($('excelMsg'), 'err', '엑셀 파일을 만들지 못했어요. 다시 눌러 주세요.');
+  } finally { btn.disabled = false; }
+};
+
+// ───── 전체 그리기 ─────
+function applyMode() {
+  const p = $('modePill');
+  p.textContent = mode === 'file' ? '내 PC 파일 · 수정 가능' : mode === 'github' && canEdit ? '수정 가능 (GitHub)' : canEdit ? '수정 가능 (본인)' : '보기 전용';
+  p.className = canEdit ? 'pill edit' : 'pill';
+  show($('btnGhLogin'), mode === 'github' && !canEdit);
+  show($('btnGhLogout'), mode === 'github' && canEdit);
+  if (mode === 'github' && canEdit) {
+    msg($('modeNote'), 'ok', '고친 뒤 <b>[저장하기]</b>를 누르면 GitHub 저장소(' + esc(ghCfg.owner + '/' + ghCfg.repo) + ')의 data.json에 기록되고, 1~2분 뒤 이 주소로 여는 모두에게 보여요.');
+  } else if (mode === 'file') {
+    msg($('modeNote'), 'warn', '내려받은 파일이에요. 이 PC에서 고치고 <b>[저장하기]</b>를 누르면 파일로 저장돼요 (크롬 · 엣지는 고른 파일에 덮어쓰기, 그 밖은 새 파일로 내려받기). ' +
+      '다른 사람에게 최신 자료를 보여 주려면 claude.ai 페이지(<b style="user-select:all">' + PAGE_URL + '</b>)를 본인 계정으로 열고 ' +
+      '‘받는 기간 · 기타 항목 · 불러오기’에서 <b>[내려받은 HTML에서 자료 가져오기]</b>로 이 파일을 넣어 저장해 주세요.');
+  } else show($('modeNote'), false);
+  show($('btnExcel'), true);
+  show($('btnHtml'), canEdit);
+  if (mode === 'github' && !canEdit) show($('saveBar'), false);
+  show($('saveBar'), canEdit && dirty);
+  renderAll();
+}
+function renderAll() {
+  res = FeeCalc.compute(data);
+  renderSummary();
+  renderReport();
+  show($('chartBox'), res.inputs.length + res.forecast.length > 0);
+  renderChart();
+  renderOwner();
+  renderYearTabs();
+  renderGrid();
+  renderInputs();
+  renderForecast();
+  renderSettings();
+  $('foot').textContent = '엑셀 처리: ExcelJS (MIT)';
+}
+
+try {
+  const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+  if (d && d.base === SAVED.savedAt && d.data && d.data.current) { data = d.data; dirty = true; }
+} catch (e) { /* 없어도 됨 */ }
+if (!data.history) data.history = [];
+if (!data.settings.others) data.settings.others = [];
+renderAll();
+
+// ───── GitHub 연동 (GitHub Pages 주소로 열었을 때) ─────
+// 자료는 저장소의 data.json. 보는 사람은 주소만 열면 최신 data.json을 읽고,
+// 고칠 사람(본인)은 GitHub 토큰을 넣어 [저장하기] → data.json에 바로 기록(커밋)해요. 토큰은 이 PC 브라우저에만 남아요.
+let ghCfg = null, ghToken = null;
+const GH_TOKEN_KEY = 'fee-gh-token';
+const b64enc = (s) => { const u = new TextEncoder().encode(s); let b = ''; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(b); };
+const b64dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+function ghApi(path, opt) {
+  opt = opt || {};
+  const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (ghToken) headers.Authorization = 'Bearer ' + ghToken;
+  if (opt.body) headers['Content-Type'] = 'application/json';
+  return fetch('https://api.github.com/repos/' + ghCfg.owner + '/' + ghCfg.repo + path, { method: opt.method || 'GET', headers, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: 'no-store' });
+}
+async function ghLoad() {
+  // 1) Pages의 data.json (주소마다 새로 받게 시간을 붙여요) 2) 안 되면 GitHub API
+  let d = null;
+  try { const r = await fetch(ghCfg.path + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) d = await r.json(); } catch (e) { d = null; }
+  if (!d) {
+    const r = await ghApi('/contents/' + ghCfg.path + '?ref=' + ghCfg.branch);
+    if (!r.ok) throw new Error('load ' + r.status);
+    d = JSON.parse(b64dec((await r.json()).content));
+  }
+  return FeeCalc.migrate(d, thisMonth());
+}
+async function ghCheckToken(t) {
+  ghToken = t;
+  const r = await ghApi('');
+  if (!r.ok) return false;
+  const j = await r.json();
+  return !!(j.permissions && j.permissions.push);
+}
+function ghLoginBox(open) {
+  const box = $('ghBox');
+  if (!open) { show(box, false); return; }
+  box.innerHTML = '<div class="msg"><b>수정하기 (본인만)</b> — GitHub 토큰을 넣으면 이 PC 브라우저에서 고치고 저장할 수 있어요.' +
+    '<ol class="hint" style="margin:6px 0 8px;padding-left:20px">' +
+    '<li>GitHub에 로그인한 PC에서 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">새 토큰 만들기</a>를 열어요 (Fine-grained token).</li>' +
+    '<li>Repository access → <b>Only select repositories</b> → <b>' + esc(ghCfg.owner + '/' + ghCfg.repo) + '</b></li>' +
+    '<li>Permissions → Repository permissions → <b>Contents: Read and write</b> → [Generate token]</li>' +
+    '<li>만들어진 토큰(github_pat_…)을 복사해 아래에 붙여 넣어요.</li></ol>' +
+    '<div class="row"><input type="password" id="ghTok" placeholder="github_pat_…" autocomplete="off" style="flex:1;min-width:16em">' +
+    '<button class="small primary" id="btnGhOk">확인</button><button class="small" id="btnGhCancel">닫기</button></div>' +
+    '<p class="hint" id="ghTokMsg" style="margin-top:6px">토큰은 이 PC 브라우저에만 저장되고, 공용 PC에서는 다 쓴 뒤 [이 PC에서 로그아웃]을 눌러 주세요.</p></div>';
+  show(box, true);
+  $('ghTok').focus();
+  $('btnGhCancel').onclick = () => ghLoginBox(false);
+  $('btnGhOk').onclick = async () => {
+    const t = $('ghTok').value.trim(); if (!t) return;
+    $('btnGhOk').disabled = true; $('ghTokMsg').textContent = '확인하는 중이에요…';
+    let ok = false;
+    try { ok = await ghCheckToken(t); } catch (e) { ok = false; }
+    $('btnGhOk').disabled = false;
+    if (!ok) { ghToken = null; $('ghTokMsg').textContent = '이 토큰으로는 저장할 수 없어요. 저장소 선택과 Contents: Read and write 권한을 확인해 주세요.'; return; }
+    try { localStorage.setItem(GH_TOKEN_KEY, t); } catch (e) { /* 이번 창에서만 */ }
+    canEdit = true; ghLoginBox(false); applyMode();
+  };
+}
+async function ghSave(next) {
+  // 저장 직전에 GitHub의 data.json을 다시 읽어서, 그사이 다른 곳에서 저장했으면 덮어쓰지 않아요
+  const r = await ghApi('/contents/' + ghCfg.path + '?ref=' + ghCfg.branch);
+  let sha;
+  if (r.ok) {
+    const j = await r.json(); sha = j.sha;
+    const remote = JSON.parse(b64dec(j.content));
+    if (remote.savedAt && SAVED.savedAt && remote.savedAt !== SAVED.savedAt) { const e = new Error('conflict'); e.code = 'conflict'; throw e; }
+  } else if (r.status === 401 || r.status === 403) { const e = new Error('auth'); e.code = 'auth'; throw e; }
+  else if (r.status !== 404) throw new Error('read ' + r.status);
+  const body = { message: '관리수수료 저장 · ' + (next.current.month ? label(next.current.month) + ' 입력' : ''), content: b64enc(JSON.stringify(next, null, 1) + '\n'), branch: ghCfg.branch };
+  if (sha) body.sha = sha;
+  const w = await ghApi('/contents/' + ghCfg.path, { method: 'PUT', body });
+  if (w.status === 409 || w.status === 422) { const e = new Error('conflict'); e.code = 'conflict'; throw e; }
+  if (w.status === 401 || w.status === 403) { const e = new Error('auth'); e.code = 'auth'; throw e; }
+  if (!w.ok) throw new Error('write ' + w.status);
+}
+async function startGithub() {
+  mode = 'github';
+  try { ghToken = localStorage.getItem(GH_TOKEN_KEY); } catch (e) { ghToken = null; }
+  $('lead').textContent = '최신 자료를 불러오는 중이에요…';
+  try {
+    const d = await ghLoad();
+    const draftOk = dirty && data && SAVED.savedAt === d.savedAt;   // 같은 자료에서 고치던 중이면 그대로
+    SAVED = d; if (!draftOk) { data = clone(d); dirty = false; }
+  } catch (e) {
+    msg($('saveMsg'), 'warn', 'GitHub에서 최신 자료를 불러오지 못했어요. 페이지에 들어 있던 자료로 보여 줘요. 잠시 뒤 새로 고침해 주세요.');
+  }
+  canEdit = false;
+  if (ghToken) { try { canEdit = await ghCheckToken(ghToken); } catch (e) { canEdit = false; } if (!canEdit) ghToken = null; }
+  year = null; applyMode();
+}
+$('btnGhLogin').onclick = () => ghLoginBox(true);
+$('btnGhLogout').onclick = () => {
+  try { localStorage.removeItem(GH_TOKEN_KEY); } catch (e) { /* 없어도 됨 */ }
+  ghToken = null; canEdit = false; applyMode();
+};
+
+(async () => {
+  // GitHub Pages 주소(gh-config가 있는 페이지)로 열면 저장소의 data.json을 읽고 써요
+  const ghEl = document.getElementById('gh-config');
+  if (ghEl && /^https?:$/.test(location.protocol)) { ghCfg = JSON.parse(ghEl.textContent); await startGithub(); return; }
+  // claude.ai 밖(내려받은 파일)에서 열면 이 PC에서 고치고 파일로 저장해요
+  if (!window.claude || !window.claude.use) { mode = 'file'; canEdit = true; applyMode(); return; }
+  const [user, art, dl] = await Promise.all([claude.use('user'), claude.use('artifact'), claude.use('downloads')]);
+  downloadsApi = dl;
+  artifactApi = art;
+  canEdit = !!art && !!user && (((await user.isOwner()) || (await user.canEdit())) === true);
+  mode = canEdit ? 'claude' : 'view';
+  applyMode();
+})();
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" async></script>

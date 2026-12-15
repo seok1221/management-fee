@@ -1,0 +1,256 @@
+{
+ "current": {
+  "month": "2026-12",
+  "cohorts": {
+   "2023-11": {
+    "tv": 1544060,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2023-12": {
+    "tv": 1831983,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-01": {
+    "tv": 2133241,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-02": {
+    "tv": 2519524,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-03": {
+    "tv": 2056547,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-04": {
+    "tv": 1697689,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-05": {
+    "tv": 1583743,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-06": {
+    "tv": 1648115,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-07": {
+    "tv": 2592722,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-08": {
+    "tv": 2274582,
+    "extra": 2807792,
+    "memo": "목달 이관금액 포함 (24.8.30 개통 기타 접점)",
+    "internet": null
+   },
+   "2024-09": {
+    "tv": 2261307,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-10": {
+    "tv": 3864560,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-11": {
+    "tv": 1977617,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2024-12": {
+    "tv": 2407236,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-01": {
+    "tv": 1902456,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-02": {
+    "tv": 2259283,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-03": {
+    "tv": 2309422,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-04": {
+    "tv": 2031936,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-05": {
+    "tv": 3062566,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-06": {
+    "tv": 2746245,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-07": {
+    "tv": 2462365,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-08": {
+    "tv": 2262101,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-09": {
+    "tv": 2371075,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-10": {
+    "tv": 1741414,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-11": {
+    "tv": 1959060,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2025-12": {
+    "tv": 2454491,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-01": {
+    "tv": 4600102,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-02": {
+    "tv": 1930444,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-03": {
+    "tv": 2079336,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-04": {
+    "tv": 2467106,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-05": {
+    "tv": 2072581,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-06": {
+    "tv": 2403399,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-07": {
+    "tv": 2582499,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-08": {
+    "tv": 3587614,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-09": {
+    "tv": 1384189,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   },
+   "2026-10": {
+    "tv": 771624,
+    "extra": 0,
+    "memo": "",
+    "internet": null
+   }
+  },
+  "internetTotal": 205194620
+ },
+ "history": [],
+ "settings": {
+  "term": 36,
+  "others": [
+   {
+    "year": "2023",
+    "name": "SOIP",
+    "amount": 42690
+   },
+   {
+    "year": "2023",
+    "name": "PSTN",
+    "amount": 660
+   },
+   {
+    "year": "2024",
+    "name": "기타",
+    "amount": 24900
+   },
+   {
+    "year": "2024",
+    "name": "추가1",
+    "amount": 933850
+   },
+   {
+    "year": "2024",
+    "name": "추가2",
+    "amount": 323990
+   }
+  ]
+ },
+ "savedAt": "2026-12-03T06:00:00.000Z"
+}
